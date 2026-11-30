@@ -45,6 +45,8 @@ function buildChapter(
   );
   const slides = fullArtifacts.filter((a) => a.category === 'slides');
   const infographics = fullArtifacts.filter((a) => a.category === 'infographic');
+  const audioOverviews = fullArtifacts.filter((a) => a.category === 'audio');
+  const videoOverviews = fullArtifacts.filter((a) => a.category === 'video');
   const practiceQa = fullArtifacts.filter((a) => a.category === 'practice_qa');
   const otherFiles = fullArtifacts.filter(
     (a) =>
@@ -52,6 +54,8 @@ function buildChapter(
       a.category !== 'suggested_answers' &&
       a.category !== 'slides' &&
       a.category !== 'infographic' &&
+      a.category !== 'audio' &&
+      a.category !== 'video' &&
       a.category !== 'practice_qa',
   );
 
@@ -66,6 +70,8 @@ function buildChapter(
     modules,
     slides,
     infographics,
+    audioOverviews,
+    videoOverviews,
     practiceQa,
     revisionVisuals: [...slides, ...infographics],
     otherFiles,
@@ -75,254 +81,326 @@ function buildChapter(
 
 /**
  * Deterministic CA Final seed catalog mirroring the exact chapter-unified structure
- * across all 5 subjects (used when no public Drive API key or OAuth session is active).
+ * across all 5 subjects (including Audio & Video Overview discovery cards).
  */
 export function buildDemoArchives(): SubjectArchive[] {
-  // 1. Financial Reporting (Ind AS chapters + ICAI Suggested Answers + Practice Q&A)
+  // 1. Financial Reporting (Ind AS chapters + Audio/Video Overviews + Suggested Answers + Practice Q&A)
   const frChapters: ChapterGroup[] = [
-    buildChapter('fr', null, 'Ind AS 103 — Business Combinations', ['Ind AS 103', 'Ind AS 110'], [
-      {
-        id: 'fr-103-mod',
-        title: 'Ind AS 103 Business Combinations',
-        rawFileName: 'Ind AS 103 Business Combinations.pdf',
-        category: 'module',
-        mimeType: 'application/pdf',
-        standards: ['Ind AS 103', 'Ind AS 110'],
-        folderBreadcrumb: ['1. Modules'],
-        sizeBytes: 2_840_000,
-        modifiedTime: '2026-10-25T16:10:00Z',
-        demoContent: {
-          summary:
-            'Acquisition accounting, NCI measurement alternatives (Fair Value vs PSNA), Step Acquisitions, Reverse Acquisitions, and Common Control Appendix C.',
-          keyFormulaOrProvision:
-            'Goodwill = Consideration Transferred + NCI + Fair Value of Previously Held Equity - Fair Value of Net Identifiable Assets',
-          sections: [
-            {
-              heading: 'Measurement Period Adjustments (Para 45)',
-              points: [
-                'Up to 12 months from acquisition date for facts and circumstances existing as of acquisition date.',
-                'Retrospectively adjusts Goodwill or Capital Reserve (Bargain Purchase Gain).',
-              ],
-            },
-            {
-              heading: 'Appendix C — Common Control Business Combinations',
-              points: [
-                'Accounted using Pooling of Interests Method at carrying values; no new goodwill created.',
-                'Difference between consideration and share capital recorded in Capital Reserve.',
-              ],
-            },
-          ],
+    buildChapter(
+      'fr',
+      null,
+      'Ind AS 103 — Business Combinations',
+      ['Ind AS 103', 'Ind AS 110'],
+      [
+        {
+          id: 'fr-103-mod',
+          title: 'Ind AS 103 Business Combinations',
+          rawFileName: 'Ind AS 103 Business Combinations.pdf',
+          category: 'module',
+          mimeType: 'application/pdf',
+          standards: ['Ind AS 103', 'Ind AS 110'],
+          folderBreadcrumb: ['1. Modules'],
+          sizeBytes: 2_840_000,
+          modifiedTime: '2026-10-25T16:10:00Z',
+          demoContent: {
+            summary:
+              'Acquisition accounting, NCI measurement alternatives (Fair Value vs PSNA), Step Acquisitions, Reverse Acquisitions, and Common Control Appendix C.',
+            keyFormulaOrProvision:
+              'Goodwill = Consideration Transferred + NCI + Fair Value of Previously Held Equity - Fair Value of Net Identifiable Assets',
+            sections: [
+              {
+                heading: 'Measurement Period Adjustments (Para 45)',
+                points: [
+                  'Up to 12 months from acquisition date for facts and circumstances existing as of acquisition date.',
+                  'Retrospectively adjusts Goodwill or Capital Reserve (Bargain Purchase Gain).',
+                ],
+              },
+              {
+                heading: 'Appendix C — Common Control Business Combinations',
+                points: [
+                  'Accounted using Pooling of Interests Method at carrying values; no new goodwill created.',
+                  'Difference between consideration and share capital recorded in Capital Reserve.',
+                ],
+              },
+            ],
+          },
         },
-      },
-      {
-        id: 'fr-103-slide',
-        title: 'Business Combinations Revision Slide Deck',
-        rawFileName: 'Business Combinations Revision Slide Deck.pdf',
-        category: 'slides',
-        mimeType: 'application/pdf',
-        standards: ['Ind AS 103'],
-        folderBreadcrumb: ['3. Revisions', 'Business Combinations'],
-        sizeBytes: 4_120_000,
-        modifiedTime: '2026-10-26T10:15:00Z',
-        demoContent: {
-          summary:
-            'Concise exam slide deck covering Acquisition-Date Identification, Contingent Consideration remeasurement, and Replacement Share-Based Payment Awards.',
-          keyFormulaOrProvision:
-            'Acquisition-related transaction costs -> Expensed immediately to P&L (except debt/equity issue costs under Ind AS 32/109).',
+        {
+          id: 'fr-103-slide',
+          title: 'Business Combinations Revision Slide Deck',
+          rawFileName: 'Business Combinations Revision Slide Deck.pdf',
+          category: 'slides',
+          mimeType: 'application/pdf',
+          standards: ['Ind AS 103'],
+          folderBreadcrumb: ['3. Revisions', 'Business Combinations'],
+          sizeBytes: 4_120_000,
+          modifiedTime: '2026-10-26T10:15:00Z',
+          demoContent: {
+            summary:
+              'Concise exam slide deck covering Acquisition-Date Identification, Contingent Consideration remeasurement, and Replacement Share-Based Payment Awards.',
+            keyFormulaOrProvision:
+              'Acquisition-related transaction costs -> Expensed immediately to P&L (except debt/equity issue costs under Ind AS 32/109).',
+          },
         },
-      },
-      {
-        id: 'fr-103-chart',
-        title: 'Ind AS 103 Goodwill vs Capital Reserve Flow Chart',
-        rawFileName: 'Ind AS 103 Goodwill vs Capital Reserve Flow Chart.png',
-        category: 'infographic',
-        mimeType: 'image/png',
-        standards: ['Ind AS 103'],
-        folderBreadcrumb: ['3. Revisions', 'Business Combinations'],
-        sizeBytes: 1_890_000,
-        modifiedTime: '2026-10-26T12:20:00Z',
-        demoContent: {
-          summary:
-            'Visual comparison of NCI valuation choices, bargain purchase gain routing through OCI to Capital Reserve, and acquisition-related cost expensing.',
-          keyFormulaOrProvision:
-            'Bargain Purchase Gain -> Recognized in OCI and accumulated in Equity as Capital Reserve (or directly in Capital Reserve if no clear evidence).',
+        {
+          id: 'fr-103-chart',
+          title: 'Ind AS 103 Goodwill vs Capital Reserve Flow Chart',
+          rawFileName: 'Ind AS 103 Goodwill vs Capital Reserve Flow Chart.png',
+          category: 'infographic',
+          mimeType: 'image/png',
+          standards: ['Ind AS 103'],
+          folderBreadcrumb: ['3. Revisions', 'Business Combinations'],
+          sizeBytes: 1_890_000,
+          modifiedTime: '2026-10-26T12:20:00Z',
+          demoContent: {
+            summary:
+              'Visual comparison of NCI valuation choices, bargain purchase gain routing through OCI to Capital Reserve, and acquisition-related cost expensing.',
+            keyFormulaOrProvision:
+              'Bargain Purchase Gain -> Recognized in OCI and accumulated in Equity as Capital Reserve (or directly in Capital Reserve if no clear evidence).',
+          },
         },
-      },
-    ], { chapterKey: 'std-ind-as-103' }),
+        {
+          id: 'fr-103-video',
+          title: 'Ind AS 103 Acquisition Method Video Overview',
+          rawFileName: 'Ind AS 103 Acquisition Method Video Overview.mp4',
+          category: 'video',
+          mimeType: 'video/mp4',
+          standards: ['Ind AS 103'],
+          folderBreadcrumb: ['3. Revisions', 'Business Combinations'],
+          sizeBytes: 18_450_000,
+          modifiedTime: '2026-11-12T10:00:00Z',
+          demoContent: {
+            summary:
+              'Rapid 8-minute visual walkthrough of Ind AS 103 acquisition accounting, step acquisition remeasurement gain, and Appendix C common control pooling.',
+            durationLabel: '08:24',
+            mediaChapters: [
+              { timestamp: '00:00', label: 'Identifying Acquirer & Acquisition Date' },
+              { timestamp: '02:15', label: 'Goodwill vs Bargain Purchase Gain (OCI)' },
+              { timestamp: '05:10', label: 'Reverse Acquisition & Step Acquisition Adjustments' },
+              { timestamp: '06:50', label: 'Appendix C Common Control Checklist' },
+            ],
+          },
+        },
+      ],
+      { chapterKey: 'std-ind-as-103' },
+    ),
 
-    buildChapter('fr', null, 'Ind AS 109 — Financial Instruments', ['Ind AS 109', 'Ind AS 32'], [
-      {
-        id: 'fr-109-mod',
-        title: 'Ind AS 109 Classification, ECL & Compound Instruments',
-        rawFileName: 'Ind AS 109 Financial Instruments.pdf',
-        category: 'module',
-        mimeType: 'application/pdf',
-        standards: ['Ind AS 109', 'Ind AS 32'],
-        folderBreadcrumb: ['1. Modules'],
-        sizeBytes: 3_420_000,
-        modifiedTime: '2026-10-28T09:00:00Z',
-        demoContent: {
-          summary:
-            'Business Model + SPPI classification matrix, 3-Stage Expected Credit Loss impairment, Derecognition, and Convertible Debenture split accounting.',
-          keyFormulaOrProvision:
-            'Amortised Cost requires BOTH: Hold-to-Collect Business Model AND SPPI Cash Flow Characteristics',
-          sections: [
-            {
-              heading: '3-Stage Expected Credit Loss (ECL) Impairment',
-              points: [
-                'Stage 1 (Performing): 12-month ECL; interest on gross carrying amount.',
-                'Stage 2 (Significant Increase in Credit Risk): Lifetime ECL; interest on gross carrying amount.',
-                'Stage 3 (Credit-Impaired): Lifetime ECL; interest on net carrying amount (gross less allowance).',
-              ],
-            },
-          ],
+    buildChapter(
+      'fr',
+      null,
+      'Ind AS 109 — Financial Instruments',
+      ['Ind AS 109', 'Ind AS 32'],
+      [
+        {
+          id: 'fr-109-mod',
+          title: 'Ind AS 109 Classification, ECL & Compound Instruments',
+          rawFileName: 'Ind AS 109 Financial Instruments.pdf',
+          category: 'module',
+          mimeType: 'application/pdf',
+          standards: ['Ind AS 109', 'Ind AS 32'],
+          folderBreadcrumb: ['1. Modules'],
+          sizeBytes: 3_420_000,
+          modifiedTime: '2026-10-28T09:00:00Z',
+          demoContent: {
+            summary:
+              'Business Model + SPPI classification matrix, 3-Stage Expected Credit Loss impairment, Derecognition, and Convertible Debenture split accounting.',
+            keyFormulaOrProvision:
+              'Amortised Cost requires BOTH: Hold-to-Collect Business Model AND SPPI Cash Flow Characteristics',
+            sections: [
+              {
+                heading: '3-Stage Expected Credit Loss (ECL) Impairment',
+                points: [
+                  'Stage 1 (Performing): 12-month ECL; interest on gross carrying amount.',
+                  'Stage 2 (Significant Increase in Credit Risk): Lifetime ECL; interest on gross carrying amount.',
+                  'Stage 3 (Credit-Impaired): Lifetime ECL; interest on net carrying amount (gross less allowance).',
+                ],
+              },
+            ],
+          },
         },
-      },
-      {
-        id: 'fr-109-slide',
-        title: 'Ind AS 109 SPPI & Reclassification Revision Slides',
-        rawFileName: 'Ind AS 109 SPPI & Reclassification Revision Slides.pdf',
-        category: 'slides',
-        mimeType: 'application/pdf',
-        standards: ['Ind AS 109'],
-        folderBreadcrumb: ['3. Revisions', 'Financial Instruments'],
-        sizeBytes: 2_760_000,
-        modifiedTime: '2026-10-29T18:05:00Z',
-        demoContent: {
-          summary:
-            'Quick-revision slides covering financial asset reclassification rules (prospective from first day of next reporting period) and 10% debt modification test.',
-          keyFormulaOrProvision:
-            '10% Debt Modification Test: PV of new cash flows discounted at ORIGINAL EIR differs by >= 10% -> Extinguishment.',
+        {
+          id: 'fr-109-slide',
+          title: 'Ind AS 109 SPPI & Reclassification Revision Slides',
+          rawFileName: 'Ind AS 109 SPPI & Reclassification Revision Slides.pdf',
+          category: 'slides',
+          mimeType: 'application/pdf',
+          standards: ['Ind AS 109'],
+          folderBreadcrumb: ['3. Revisions', 'Financial Instruments'],
+          sizeBytes: 2_760_000,
+          modifiedTime: '2026-10-29T18:05:00Z',
+          demoContent: {
+            summary:
+              'Quick-revision slides covering financial asset reclassification rules (prospective from first day of next reporting period) and 10% debt modification test.',
+            keyFormulaOrProvision:
+              '10% Debt Modification Test: PV of new cash flows discounted at ORIGINAL EIR differs by >= 10% -> Extinguishment.',
+          },
         },
-      },
-    ], { chapterKey: 'std-ind-as-109' }),
+      ],
+      { chapterKey: 'std-ind-as-109' },
+    ),
 
-    buildChapter('fr', null, 'Ind AS 115 — Revenue from Contracts with Customers', ['Ind AS 115'], [
-      {
-        id: 'fr-ch1-mod',
-        title: 'Ind AS 115 Revenue from Contracts with Customers',
-        rawFileName: 'Ind AS 115 Revenue from Contracts with Customers.pdf',
-        category: 'module',
-        mimeType: 'application/pdf',
-        standards: ['Ind AS 115'],
-        folderBreadcrumb: ['1. Modules'],
-        sizeBytes: 2_650_000,
-        modifiedTime: '2026-10-18T09:15:00Z',
-        demoContent: {
-          summary:
-            'Core principles governing recognition of revenue depicting transfer of promised goods or services to customers in an amount reflecting expected consideration.',
-          keyFormulaOrProvision:
-            'Step 1: Identify Contract -> Step 2: Performance Obligations -> Step 3: Transaction Price -> Step 4: Allocate SSP -> Step 5: Recognize on Control Transfer',
-          sections: [
-            {
-              heading: 'Contract Enforceability & Combination (Paras 9–17)',
-              points: [
-                'All five criteria must be met: approval & commitment, identifiable rights, payment terms, commercial substance, and probable collectability.',
-                'Combine two or more contracts entered at or near the same time with the same customer if negotiated as a single commercial package.',
-              ],
-              standardNote: 'Ind AS 115, Para 9 & Para 17',
-            },
-            {
-              heading: 'Variable Consideration & Constraint (Paras 50–59)',
-              points: [
-                'Estimate using Expected Value (large population of similar contracts) or Most Likely Amount (binary outcome such as performance bonus).',
-                'Include in transaction price only to the extent it is highly probable that a significant reversal in cumulative revenue will not occur.',
-              ],
-              standardNote: 'Ind AS 115, Para 56 (High-yield exam adjustment)',
-            },
-          ],
+    buildChapter(
+      'fr',
+      null,
+      'Ind AS 115 — Revenue from Contracts with Customers',
+      ['Ind AS 115'],
+      [
+        {
+          id: 'fr-ch1-mod',
+          title: 'Ind AS 115 Revenue from Contracts with Customers',
+          rawFileName: 'Ind AS 115 Revenue from Contracts with Customers.pdf',
+          category: 'module',
+          mimeType: 'application/pdf',
+          standards: ['Ind AS 115'],
+          folderBreadcrumb: ['1. Modules'],
+          sizeBytes: 2_650_000,
+          modifiedTime: '2026-10-18T09:15:00Z',
+          demoContent: {
+            summary:
+              'Core principles governing recognition of revenue depicting transfer of promised goods or services to customers in an amount reflecting expected consideration.',
+            keyFormulaOrProvision:
+              'Step 1: Identify Contract -> Step 2: Performance Obligations -> Step 3: Transaction Price -> Step 4: Allocate SSP -> Step 5: Recognize on Control Transfer',
+            sections: [
+              {
+                heading: 'Contract Enforceability & Combination (Paras 9–17)',
+                points: [
+                  'All five criteria must be met: approval & commitment, identifiable rights, payment terms, commercial substance, and probable collectability.',
+                  'Combine two or more contracts entered at or near the same time with the same customer if negotiated as a single commercial package.',
+                ],
+                standardNote: 'Ind AS 115, Para 9 & Para 17',
+              },
+              {
+                heading: 'Variable Consideration & Constraint (Paras 50–59)',
+                points: [
+                  'Estimate using Expected Value (large population of similar contracts) or Most Likely Amount (binary outcome such as performance bonus).',
+                  'Include in transaction price only to the extent it is highly probable that a significant reversal in cumulative revenue will not occur.',
+                ],
+                standardNote: 'Ind AS 115, Para 56 (High-yield exam adjustment)',
+              },
+            ],
+          },
         },
-      },
-      {
-        id: 'fr-ch1-slide',
-        title: 'Five-Step Revenue Model Revision Slides',
-        rawFileName: 'Five-Step Revenue Model Revision Slides.pdf',
-        category: 'slides',
-        mimeType: 'application/pdf',
-        standards: ['Ind AS 115'],
-        folderBreadcrumb: ['3. Revisions', 'Revenue from Contracts with Customers'],
-        sizeBytes: 3_240_000,
-        modifiedTime: '2026-10-21T14:30:00Z',
-        demoContent: {
-          summary:
-            'Rapid 15-minute pre-exam slide deck distilling Principal vs Agent indicators, Significant Financing Component, and Contract Modifications.',
-          keyFormulaOrProvision:
-            'Modification = Separate Contract ONLY when Distinct Goods + Standalone Selling Price',
-          sections: [
-            {
-              heading: 'Slide 1 — Contract Modification Decision Matrix',
-              points: [
-                'Distinct + SSP -> Separate contract prospectively.',
-                'Distinct + Non-SSP -> Termination of old contract & creation of new contract (prospective reallocation).',
-                'Not Distinct -> Cumulative catch-up adjustment on modification date.',
-              ],
-            },
-          ],
+        {
+          id: 'fr-ch1-slide',
+          title: 'Five-Step Revenue Model Revision Slides',
+          rawFileName: 'Five-Step Revenue Model Revision Slides.pdf',
+          category: 'slides',
+          mimeType: 'application/pdf',
+          standards: ['Ind AS 115'],
+          folderBreadcrumb: ['3. Revisions', 'Revenue from Contracts with Customers'],
+          sizeBytes: 3_240_000,
+          modifiedTime: '2026-10-21T14:30:00Z',
+          demoContent: {
+            summary:
+              'Rapid 15-minute pre-exam slide deck distilling Principal vs Agent indicators, Significant Financing Component, and Contract Modifications.',
+            keyFormulaOrProvision:
+              'Modification = Separate Contract ONLY when Distinct Goods + Standalone Selling Price',
+            sections: [
+              {
+                heading: 'Slide 1 — Contract Modification Decision Matrix',
+                points: [
+                  'Distinct + SSP -> Separate contract prospectively.',
+                  'Distinct + Non-SSP -> Termination of old contract & creation of new contract (prospective reallocation).',
+                  'Not Distinct -> Cumulative catch-up adjustment on modification date.',
+                ],
+              },
+            ],
+          },
         },
-      },
-      {
-        id: 'fr-ch1-chart',
-        title: 'Ind AS 115 Five-Step Decision Infographic',
-        rawFileName: 'Ind AS 115 Five-Step Decision Infographic.png',
-        category: 'infographic',
-        mimeType: 'image/png',
-        standards: ['Ind AS 115'],
-        folderBreadcrumb: ['3. Revisions', 'Revenue from Contracts with Customers'],
-        sizeBytes: 1_920_000,
-        modifiedTime: '2026-10-22T11:00:00Z',
-        demoContent: {
-          summary:
-            'Single-glance visual map of the Five-Step Revenue Model with critical exam checkpoints for variable consideration, warranties, and contract costs.',
-          svgDiagramId: 'indas115_five_step',
+        {
+          id: 'fr-ch1-chart',
+          title: 'Ind AS 115 Five-Step Decision Infographic',
+          rawFileName: 'Ind AS 115 Five-Step Decision Infographic.png',
+          category: 'infographic',
+          mimeType: 'image/png',
+          standards: ['Ind AS 115'],
+          folderBreadcrumb: ['3. Revisions', 'Revenue from Contracts with Customers'],
+          sizeBytes: 1_920_000,
+          modifiedTime: '2026-10-22T11:00:00Z',
+          demoContent: {
+            summary:
+              'Single-glance visual map of the Five-Step Revenue Model with critical exam checkpoints for variable consideration, warranties, and contract costs.',
+            svgDiagramId: 'indas115_five_step',
+          },
         },
-      },
-    ], { chapterKey: 'std-ind-as-115' }),
+        {
+          id: 'fr-ch1-audio',
+          title: 'Ind AS 115 Revenue Audio Overview',
+          rawFileName: 'Ind AS 115 Revenue Audio Overview.m4a',
+          category: 'audio',
+          mimeType: 'audio/mp4',
+          standards: ['Ind AS 115'],
+          folderBreadcrumb: ['3. Revisions', 'Revenue from Contracts with Customers'],
+          sizeBytes: 9_420_000,
+          modifiedTime: '2026-11-15T08:30:00Z',
+          demoContent: {
+            summary:
+              'Conversational 11-minute chapter audio overview recapping the 5-step model, contract modifications, variable consideration constraints, and principal-vs-agent traps.',
+            durationLabel: '11:18',
+            mediaChapters: [
+              { timestamp: '00:00', label: 'The Five-Step Architecture at a Glance' },
+              { timestamp: '03:05', label: 'Distinct Goods & Contract Modifications' },
+              { timestamp: '06:40', label: 'Variable Consideration & Significant Financing' },
+              { timestamp: '09:15', label: 'Exam Traps: Warranties & Principal vs Agent' },
+            ],
+          },
+        },
+      ],
+      { chapterKey: 'std-ind-as-115' },
+    ),
 
-    buildChapter('fr', null, 'Ind AS 116 — Leases', ['Ind AS 116'], [
-      {
-        id: 'fr-ch2-mod',
-        title: 'Ind AS 116 Lessee & Lessor Accounting Module',
-        rawFileName: 'Ind AS 116 Leases.pdf',
-        category: 'module',
-        mimeType: 'application/pdf',
-        standards: ['Ind AS 116'],
-        folderBreadcrumb: ['1. Modules'],
-        sizeBytes: 2_350_000,
-        modifiedTime: '2026-10-19T10:00:00Z',
-        demoContent: {
-          summary:
-            'Comprehensive module covering lease identification, ROU Asset initial measurement, Lease Liability remeasurement, and Sale & Leaseback transactions.',
-          keyFormulaOrProvision:
-            'ROU Asset = Initial Lease Liability + Prepaid Payments + Initial Direct Costs + Dismantling PV - Lease Incentives',
-          sections: [
-            {
-              heading: 'Exemptions Available to Lessees (Para 5)',
-              points: [
-                'Short-term leases (12 months or less with no purchase option) — applied class-by-class.',
-                'Low-value underlying assets (assessed when new, irrespective of materiality to lessee) — applied lease-by-lease.',
-              ],
-            },
-          ],
+    buildChapter(
+      'fr',
+      null,
+      'Ind AS 116 — Leases',
+      ['Ind AS 116'],
+      [
+        {
+          id: 'fr-ch2-mod',
+          title: 'Ind AS 116 Lessee & Lessor Accounting Module',
+          rawFileName: 'Ind AS 116 Leases.pdf',
+          category: 'module',
+          mimeType: 'application/pdf',
+          standards: ['Ind AS 116'],
+          folderBreadcrumb: ['1. Modules'],
+          sizeBytes: 2_350_000,
+          modifiedTime: '2026-10-19T10:00:00Z',
+          demoContent: {
+            summary:
+              'Comprehensive module covering lease identification, ROU Asset initial measurement, Lease Liability remeasurement, and Sale & Leaseback transactions.',
+            keyFormulaOrProvision:
+              'ROU Asset = Initial Lease Liability + Prepaid Payments + Initial Direct Costs + Dismantling PV - Lease Incentives',
+            sections: [
+              {
+                heading: 'Exemptions Available to Lessees (Para 5)',
+                points: [
+                  'Short-term leases (12 months or less with no purchase option) — applied class-by-class.',
+                  'Low-value underlying assets (assessed when new, irrespective of materiality to lessee) — applied lease-by-lease.',
+                ],
+              },
+            ],
+          },
         },
-      },
-      {
-        id: 'fr-ch2-slide',
-        title: 'Lease Remeasurement & Modification Revision Slides',
-        rawFileName: 'Lease Remeasurement & Modification Revision Slides.pdf',
-        category: 'slides',
-        mimeType: 'application/pdf',
-        standards: ['Ind AS 116'],
-        folderBreadcrumb: ['3. Revisions', 'Leases'],
-        sizeBytes: 2_180_000,
-        modifiedTime: '2026-10-24T08:40:00Z',
-        demoContent: {
-          summary:
-            'Discount rate decision table for lease remeasurement (Original IBR vs Revised IBR) and partial scope-reduction gain/loss calculation.',
-          keyFormulaOrProvision:
-            'Use Revised Discount Rate for: Change in Lease Term, Purchase Option, or Floating Rate Reset',
+        {
+          id: 'fr-ch2-slide',
+          title: 'Lease Remeasurement & Modification Revision Slides',
+          rawFileName: 'Lease Remeasurement & Modification Revision Slides.pdf',
+          category: 'slides',
+          mimeType: 'application/pdf',
+          standards: ['Ind AS 116'],
+          folderBreadcrumb: ['3. Revisions', 'Leases'],
+          sizeBytes: 2_180_000,
+          modifiedTime: '2026-10-24T08:40:00Z',
+          demoContent: {
+            summary:
+              'Discount rate decision table for lease remeasurement (Original IBR vs Revised IBR) and partial scope-reduction gain/loss calculation.',
+            keyFormulaOrProvision:
+              'Use Revised Discount Rate for: Change in Lease Term, Purchase Option, or Floating Rate Reset',
+          },
         },
-      },
-    ], { chapterKey: 'std-ind-as-116' }),
+      ],
+      { chapterKey: 'std-ind-as-116' },
+    ),
 
     buildChapter(
       'fr',
@@ -502,45 +580,72 @@ export function buildDemoArchives(): SubjectArchive[] {
         },
       },
     ]),
-    buildChapter('audit', 4, 'Materiality, Risk Assessment and Internal Controls', ['SA 315', 'SA 330', 'SA 320'], [
-      {
-        id: 'aud-ch4-mod',
-        title: 'Chapter 4 Materiality, Risk Assessment and Internal Controls',
-        rawFileName: 'Chapter 4 Materiality Risk Assessment and Internal Controls.pdf',
-        category: 'module',
-        mimeType: 'application/pdf',
-        standards: ['SA 315', 'SA 330', 'SA 320'],
-        folderBreadcrumb: ['0. Modules'],
-        sizeBytes: 1_920_000,
-        modifiedTime: '2026-10-21T09:40:00Z',
-        demoContent: {
-          summary:
-            'Identifying and assessing ROMM through understanding the entity & internal control components, significant risks, and designing responsive audit procedures.',
-          keyFormulaOrProvision:
-            'Audit Risk = Inherent Risk × Control Risk × Detection Risk   (RMM = IR × CR)',
+    buildChapter(
+      'audit',
+      4,
+      'Materiality, Risk Assessment and Internal Controls',
+      ['SA 315', 'SA 330', 'SA 320'],
+      [
+        {
+          id: 'aud-ch4-mod',
+          title: 'Chapter 4 Materiality, Risk Assessment and Internal Controls',
+          rawFileName: 'Chapter 4 Materiality Risk Assessment and Internal Controls.pdf',
+          category: 'module',
+          mimeType: 'application/pdf',
+          standards: ['SA 315', 'SA 330', 'SA 320'],
+          folderBreadcrumb: ['0. Modules'],
+          sizeBytes: 1_920_000,
+          modifiedTime: '2026-10-21T09:40:00Z',
+          demoContent: {
+            summary:
+              'Identifying and assessing ROMM through understanding the entity & internal control components, significant risks, and designing responsive audit procedures.',
+            keyFormulaOrProvision:
+              'Audit Risk = Inherent Risk × Control Risk × Detection Risk   (RMM = IR × CR)',
+          },
         },
-      },
-      {
-        id: 'aud-ch4-chart',
-        title: 'SA 315 Assurance & Risk Pillars Infographic',
-        rawFileName: 'SA 315 Assurance & Risk Pillars Infographic.jpg',
-        category: 'infographic',
-        mimeType: 'image/jpeg',
-        standards: ['SA 315', 'SA 330'],
-        folderBreadcrumb: [
-          'Chapter 4 Materiality Risk Assessment and Internal Controls',
-          'Risk Assessment and Risk Based Audit',
-        ],
-        subTopic: 'Risk Assessment and Risk Based Audit',
-        sizeBytes: 2_110_000,
-        modifiedTime: '2026-10-22T15:00:00Z',
-        demoContent: {
-          summary:
-            'Architectural diagram mapping the concentric layers of Entity Environment, Internal Control Pillars, and Responsive Substantive Testing under SA 315 & SA 330.',
-          imageUrl: auditDiagramUrl,
+        {
+          id: 'aud-ch4-chart',
+          title: 'SA 315 Assurance & Risk Pillars Infographic',
+          rawFileName: 'SA 315 Assurance & Risk Pillars Infographic.jpg',
+          category: 'infographic',
+          mimeType: 'image/jpeg',
+          standards: ['SA 315', 'SA 330'],
+          folderBreadcrumb: [
+            'Chapter 4 Materiality Risk Assessment and Internal Controls',
+            'Risk Assessment and Risk Based Audit',
+          ],
+          subTopic: 'Risk Assessment and Risk Based Audit',
+          sizeBytes: 2_110_000,
+          modifiedTime: '2026-10-22T15:00:00Z',
+          demoContent: {
+            summary:
+              'Architectural diagram mapping the concentric layers of Entity Environment, Internal Control Pillars, and Responsive Substantive Testing under SA 315 & SA 330.',
+            imageUrl: auditDiagramUrl,
+          },
         },
-      },
-    ]),
+        {
+          id: 'aud-ch4-audio',
+          title: 'SA 315 & SA 330 Risk Assessment Audio Overview',
+          rawFileName: 'SA 315 & SA 330 Risk Assessment Audio Overview.mp3',
+          category: 'audio',
+          mimeType: 'audio/mpeg',
+          standards: ['SA 315', 'SA 330'],
+          folderBreadcrumb: ['Chapter 4 Materiality Risk Assessment and Internal Controls'],
+          sizeBytes: 7_850_000,
+          modifiedTime: '2026-11-14T11:00:00Z',
+          demoContent: {
+            summary:
+              '9-minute audio revision on Audit Risk components, five COSO internal control pillars, and mandatory Tests of Controls triggers under SA 330 Para 8.',
+            durationLabel: '09:12',
+            mediaChapters: [
+              { timestamp: '00:00', label: 'Audit Risk Equation & Materiality Benchmarks' },
+              { timestamp: '03:20', label: '5 Components of Internal Control (SA 315)' },
+              { timestamp: '06:10', label: 'Responsive Audit Procedures & SA 330 Para 8' },
+            ],
+          },
+        },
+      ],
+    ),
     buildChapter('audit', 7, 'Reporting & CARO 2020', ['SA 700', 'SA 701', 'SA 705', 'CARO 2020'], [
       {
         id: 'aud-ch7-mod',

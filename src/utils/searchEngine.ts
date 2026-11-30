@@ -9,6 +9,8 @@ export type ArtifactFilterMode =
   | 'all'
   | 'slides'
   | 'infographic'
+  | 'audio'
+  | 'video'
   | 'module'
   | 'practice_qa';
 
@@ -28,6 +30,8 @@ export function matchesArtifactFilter(
   if (filter === 'all') return true;
   if (filter === 'slides') return artifact.category === 'slides';
   if (filter === 'infographic') return artifact.category === 'infographic';
+  if (filter === 'audio') return artifact.category === 'audio';
+  if (filter === 'video') return artifact.category === 'video';
   if (filter === 'module') {
     return artifact.category === 'module' || artifact.category === 'suggested_answers';
   }
@@ -41,11 +45,11 @@ function tokensMatch(haystack: string, tokens: string[]): boolean {
 }
 
 /**
- * Smart CA Final Revision Search Engine:
- * - Matches by file name, chapter name/number, standard/section code (Ind AS, SA, SQC, Sec), sub-topic, or subject.
+ * Smart Subject-Exclusive CA Final Revision Search Engine:
+ * - Matches by file name, chapter name/number, standard/section code (Ind AS, SA, SQC, Sec), sub-topic, or media type.
  * - Whenever ANY file in a chapter matches by name (or chapter/standard matches),
  *   ALL sibling artifacts in that same chapter are surfaced alongside it as `relatedChapterArtifacts`
- *   so students immediately see companion modules, slides, infographics, and practice Q&A.
+ *   so students immediately see companion modules, slides, infographics, audio/video overviews, and practice Q&A.
  */
 export function searchArchives(
   archives: SubjectArchive[],
@@ -91,7 +95,13 @@ export function searchArchives(
       let score = 0;
 
       for (const artifact of visibleArtifacts) {
-        const fileHaystack = `${artifact.title} ${artifact.rawFileName} ${artifact.standards.join(' ')} ${artifact.subTopic || ''} ${artifact.folderBreadcrumb.join(' ')}`;
+        const categoryText =
+          artifact.category === 'audio'
+            ? 'audio overview podcast'
+            : artifact.category === 'video'
+              ? 'video overview playback'
+              : artifact.category;
+        const fileHaystack = `${artifact.title} ${artifact.rawFileName} ${categoryText} ${artifact.standards.join(' ')} ${artifact.subTopic || ''} ${artifact.folderBreadcrumb.join(' ')}`;
         const exactFileTitleMatch = normalizeQuery(artifact.title).includes(cleaned);
         const tokenFileMatch = tokensMatch(`${fileHaystack} ${subjectHaystack}`, tokens);
 

@@ -43,6 +43,20 @@ function buildTestArchives(): SubjectArchive[] {
     rawFileName: 'Variable Consideration Decision Chart.png',
     category: 'infographic',
   });
+  const audio = makeArtifact({
+    id: 'fr-audio-1',
+    title: 'Ind AS 115 Audio Overview',
+    rawFileName: 'Ind AS 115 Audio Overview.m4a',
+    category: 'audio',
+    mimeType: 'audio/mp4',
+  });
+  const video = makeArtifact({
+    id: 'fr-video-1',
+    title: 'Ind AS 115 Video Overview',
+    rawFileName: 'Ind AS 115 Video Overview.mp4',
+    category: 'video',
+    mimeType: 'video/mp4',
+  });
 
   const ch1: ChapterGroup = {
     chapterKey: 'std-ind-as-115',
@@ -55,10 +69,42 @@ function buildTestArchives(): SubjectArchive[] {
     modules: [mod],
     slides: [slide],
     infographics: [chart],
+    audioOverviews: [audio],
+    videoOverviews: [video],
     practiceQa: [],
     revisionVisuals: [slide, chart],
     otherFiles: [],
-    allArtifacts: [mod, slide, chart],
+    allArtifacts: [mod, slide, chart, audio, video],
+  };
+
+  const auditMod = makeArtifact({
+    id: 'aud-mod-1',
+    subjectId: 'audit',
+    title: 'SA 315 Risk Assessment Module',
+    rawFileName: 'SA 315 Risk Assessment Module.pdf',
+    chapterKey: 'ch-4',
+    chapterNumber: 4,
+    chapterTitle: 'Risk Assessment and Internal Control',
+    standards: ['SA 315'],
+  });
+
+  const audCh: ChapterGroup = {
+    chapterKey: 'ch-4',
+    chapterNumber: 4,
+    title: 'Risk Assessment and Internal Control',
+    subjectId: 'audit',
+    sectionKind: 'chapter',
+    partLabel: null,
+    standards: ['SA 315'],
+    modules: [auditMod],
+    slides: [],
+    infographics: [],
+    audioOverviews: [],
+    videoOverviews: [],
+    practiceQa: [],
+    revisionVisuals: [],
+    otherFiles: [],
+    allArtifacts: [auditMod],
   };
 
   return [
@@ -67,7 +113,17 @@ function buildTestArchives(): SubjectArchive[] {
       folderId: null,
       chapters: [ch1],
       quizFiles: [],
-      totalArtifacts: 3,
+      totalArtifacts: 5,
+      readiness: 'complete',
+      source: 'demo',
+      lastSyncedAt: null,
+    },
+    {
+      meta: SUBJECT_MAP.audit,
+      folderId: null,
+      chapters: [audCh],
+      quizFiles: [],
+      totalArtifacts: 1,
       readiness: 'complete',
       source: 'demo',
       lastSyncedAt: null,
@@ -77,39 +133,52 @@ function buildTestArchives(): SubjectArchive[] {
 
 test('searching by a specific file name returns that file AND all sibling files in the same chapter', () => {
   const archives = buildTestArchives();
-  const results = searchArchives(archives, 'Variable Consideration Decision Chart');
+  const results = searchArchives(archives, 'Variable Consideration Decision Chart', {
+    subjectFilter: 'fr',
+  });
 
   assert.equal(results.length, 1);
   assert.equal(results[0].matchedArtifacts.length, 1);
   assert.equal(results[0].matchedArtifacts[0].id, 'fr-chart-1');
 
-  // Sibling module and slides from the same chapter MUST be included in search results
-  assert.equal(results[0].relatedChapterArtifacts.length, 2);
+  // Sibling module, slides, audio, and video from the same chapter MUST be included
+  assert.equal(results[0].relatedChapterArtifacts.length, 4);
   const relatedIds = results[0].relatedChapterArtifacts.map((a) => a.id).sort();
-  assert.deepEqual(relatedIds, ['fr-mod-1', 'fr-slide-1']);
+  assert.deepEqual(relatedIds, ['fr-audio-1', 'fr-mod-1', 'fr-slide-1', 'fr-video-1']);
 });
 
 test('searching by standard name (Ind AS 115) matches chapter and surfaces all chapter files', () => {
   const archives = buildTestArchives();
-  const results = searchArchives(archives, 'Ind AS 115');
+  const results = searchArchives(archives, 'Ind AS 115', { subjectFilter: 'fr' });
 
   assert.equal(results.length, 1);
   assert.ok(results[0].matchReasons.some((r) => r.includes('Ind AS 115')));
   assert.equal(
     results[0].matchedArtifacts.length + results[0].relatedChapterArtifacts.length,
-    3,
+    5,
   );
 });
 
-test('searching respects subject filter and granular artifact filter modes', () => {
+test('subject-exclusive search isolates hits strictly to the chosen subject and supports audio/video filters', () => {
   const archives = buildTestArchives();
-  assert.equal(searchArchives(archives, 'Revenue from Contracts').length, 1);
-  assert.equal(
-    searchArchives(archives, 'Revenue from Contracts', { subjectFilter: 'audit' }).length,
-    0,
-  );
-  const slidesOnly = searchArchives(archives, 'Ind AS 115', { artifactFilter: 'slides' });
-  assert.equal(slidesOnly.length, 1);
-  assert.equal(slidesOnly[0].matchedArtifacts.length, 1);
-  assert.equal(slidesOnly[0].matchedArtifacts[0].category, 'slides');
+  // SA 315 must NOT leak into Financial Reporting search
+  assert.equal(searchArchives(archives, 'SA 315', { subjectFilter: 'fr' }).length, 0);
+  // SA 315 MUST match when searching inside Audit
+  assert.equal(searchArchives(archives, 'SA 315', { subjectFilter: 'audit' }).length, 1);
+
+  const audioOnly = searchArchives(archives, 'Ind AS 115', {
+    subjectFilter: 'fr',
+    artifactFilter: 'audio',
+  });
+  assert.equal(audioOnly.length, 1);
+  assert.equal(audioOnly[0].matchedArtifacts.length, 1);
+  assert.equal(audioOnly[0].matchedArtifacts[0].category, 'audio');
+
+  const videoOnly = searchArchives(archives, 'Ind AS 115', {
+    subjectFilter: 'fr',
+    artifactFilter: 'video',
+  });
+  assert.equal(videoOnly.length, 1);
+  assert.equal(videoOnly[0].matchedArtifacts.length, 1);
+  assert.equal(videoOnly[0].matchedArtifacts[0].category, 'video');
 });

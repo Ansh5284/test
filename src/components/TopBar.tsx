@@ -5,6 +5,7 @@ export type AppSection = 'library' | 'quiz' | 'descriptive' | 'feedback';
 
 interface TopBarProps {
   activeSection: AppSection;
+  activeSubjectName: string;
   onNavigate: (section: AppSection) => void;
   searchQuery: string;
   onSearchQueryChange: (q: string) => void;
@@ -20,6 +21,7 @@ const NAV_ITEMS: Array<{ id: AppSection; label: string }> = [
 
 export function TopBar({
   activeSection,
+  activeSubjectName,
   onNavigate,
   searchQuery,
   onSearchQueryChange,
@@ -39,6 +41,8 @@ export function TopBar({
     onSearchQueryChange(value);
   };
 
+  const searchPlaceholder = `Search in ${activeSubjectName}...`;
+
   return (
     <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 lg:gap-6">
@@ -56,7 +60,7 @@ export function TopBar({
               CA Final Revision Hub
             </span>
             <span className="hidden xl:block text-xs text-slate-500 leading-tight mt-0.5 whitespace-nowrap">
-              Slides, infographics, modules &amp; practice Q&amp;A, organised by chapter
+              Slides, infographics, audio, video &amp; modules, organised by chapter
             </span>
           </span>
         </button>
@@ -90,7 +94,7 @@ export function TopBar({
         <div className="flex items-center gap-2.5 shrink-0">
           <div className="hidden sm:flex relative items-center w-60 lg:w-72">
             <label htmlFor="archive-global-search" className="sr-only">
-              Search materials, chapters, or Ind AS / SA standards
+              Search in {activeSubjectName}
             </label>
             <Search
               className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none"
@@ -103,10 +107,8 @@ export function TopBar({
               role="searchbox"
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Search materials, Ind AS, SA..."
-              className={`w-full h-10 pl-9 ${
-                searchQuery ? 'pr-9' : 'pr-9'
-              } bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15 transition-all`}
+              placeholder={searchPlaceholder}
+              className="w-full h-10 pl-9 pr-9 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15 transition-all"
             />
             {searchQuery ? (
               <button
@@ -143,7 +145,7 @@ export function TopBar({
       <div className="sm:hidden border-t border-slate-100 px-4 py-2.5 bg-white">
         <div className="relative flex items-center w-full">
           <label htmlFor="archive-mobile-search" className="sr-only">
-            Search materials, chapters, or standards
+            Search in {activeSubjectName}
           </label>
           <Search
             className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none"
@@ -155,7 +157,7 @@ export function TopBar({
             role="searchbox"
             value={searchQuery}
             onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder="Search materials, Ind AS, SA..."
+            placeholder={searchPlaceholder}
             className="w-full h-9 pl-9 pr-9 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#2563EB]"
           />
           {searchQuery && (

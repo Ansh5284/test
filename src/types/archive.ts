@@ -4,6 +4,8 @@ export type ArtifactCategory =
   | 'module'
   | 'slides'
   | 'infographic'
+  | 'audio'
+  | 'video'
   | 'practice_qa'
   | 'suggested_answers'
   | 'quiz_json'
@@ -58,7 +60,7 @@ export interface RevisionArtifact {
   subTopic?: string | null;
   sizeBytes: number | null;
   modifiedTime?: string;
-  /** View-only Google Drive preview URL (streams unlimited file sizes without downloading) */
+  /** View-only Google Drive preview URL (streams unlimited file sizes including PDF, slides, images, audio & video without downloading) */
   drivePreviewUrl: string | null;
   source: 'drive_public' | 'drive_oauth' | 'demo';
   /** Rich local demo preview payload used only when live Drive folders are not yet linked */
@@ -68,6 +70,8 @@ export interface RevisionArtifact {
     sections?: DemoStudySection[];
     imageUrl?: string;
     svgDiagramId?: 'indas115_five_step';
+    durationLabel?: string;
+    mediaChapters?: Array<{ timestamp: string; label: string }>;
   };
 }
 
@@ -82,10 +86,25 @@ export interface ChapterGroup {
   modules: RevisionArtifact[];
   slides: RevisionArtifact[];
   infographics: RevisionArtifact[];
+  audioOverviews: RevisionArtifact[];
+  videoOverviews: RevisionArtifact[];
   practiceQa: RevisionArtifact[];
   revisionVisuals: RevisionArtifact[]; // Combined slides & infographics
   otherFiles: RevisionArtifact[];
   allArtifacts: RevisionArtifact[];
+}
+
+export interface ViewerWindowInstance {
+  windowId: string;
+  artifact: RevisionArtifact;
+  chapter: ChapterGroup;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  zIndex: number;
+  isMaximized: boolean;
+  isMinimized: boolean;
 }
 
 export interface SubjectArchive {

@@ -311,3 +311,50 @@ test('handles daily JSON quizzes safely and never crashes on empty or unstructur
   assert.equal(result.quizFiles.length, 1);
   assert.equal(classifyArtifact(weird[0]), 'other');
 });
+
+test('discovers Audio Overviews, Video Overviews, and media playback files inside chapter revision folders without splitting chapters', () => {
+  const rawItems: DriveRawItem[] = [
+    {
+      id: 'fr-mod-103',
+      name: 'Ind AS 103 Business Combinations.pdf',
+      mimeType: 'application/pdf',
+      pathSegments: ['1. Modules'],
+    },
+    {
+      id: 'fr-bc-slides',
+      name: 'Business Combinations Slides.pdf',
+      mimeType: 'application/pdf',
+      pathSegments: ['3. Revisions', 'Business Combinations'],
+    },
+    {
+      id: 'fr-bc-audio-1',
+      name: 'Business Combinations Audio Overview.m4a',
+      mimeType: 'audio/mp4',
+      pathSegments: ['3. Revisions', 'Business Combinations', 'Audio Overviews'],
+    },
+    {
+      id: 'fr-bc-video-1',
+      name: 'Acquisition Method Walkthrough.mp4',
+      mimeType: 'video/mp4',
+      pathSegments: ['3. Revisions', 'Business Combinations', 'Video Overviews'],
+    },
+    {
+      id: 'fr-bc-audio-2',
+      name: 'Quick Podcast Recap.mp3',
+      mimeType: 'audio/mpeg',
+      pathSegments: ['3. Revisions', 'Business Combinations'],
+    },
+  ];
+
+  const { chapters } = normalizeDriveTreeToChapters('fr', rawItems, 'drive_public');
+  assert.equal(chapters.length, 1);
+  assert.ok(chapters[0].title.startsWith('Ind AS 103'));
+  assert.equal(chapters[0].modules.length, 1);
+  assert.equal(chapters[0].slides.length, 1);
+  assert.equal(chapters[0].audioOverviews.length, 2);
+  assert.equal(chapters[0].videoOverviews.length, 1);
+  assert.equal(chapters[0].allArtifacts.length, 5);
+  assert.equal(classifyArtifact(rawItems[2]), 'audio');
+  assert.equal(classifyArtifact(rawItems[3]), 'video');
+});
+

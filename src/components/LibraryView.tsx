@@ -5,10 +5,13 @@ import {
   ClipboardCheck,
   Eye,
   FileText,
+  Film,
   FolderOpen,
+  Headphones,
   LayoutGrid,
   LogOut,
   MonitorPlay,
+  Play,
   RefreshCw,
   ShieldCheck,
   X,
@@ -33,6 +36,7 @@ interface LibraryViewProps {
   searchQuery: string;
   onSearchQueryChange: (q: string) => void;
   onOpenArtifact: (artifact: RevisionArtifact, chapter: ChapterGroup) => void;
+  openArtifactIds: Set<string>;
   isSyncingDrive: boolean;
   driveError: string | null;
   connectedUserEmail: string | null;
@@ -76,6 +80,10 @@ function getCategoryVisualStyle(category: RevisionArtifact['category']): {
       return { boxClass: 'bg-indigo-50 text-indigo-600', label: 'Slide deck' };
     case 'infographic':
       return { boxClass: 'bg-emerald-50 text-emerald-600', label: 'Infographic' };
+    case 'audio':
+      return { boxClass: 'bg-violet-50 text-violet-600', label: 'Audio overview' };
+    case 'video':
+      return { boxClass: 'bg-rose-50 text-rose-600', label: 'Video overview' };
     case 'practice_qa':
       return { boxClass: 'bg-amber-50 text-amber-600', label: 'Practice Q&A' };
     case 'suggested_answers':
@@ -98,6 +106,12 @@ function CategoryGlyph({
   if (category === 'infographic') {
     return <BarChart3 className={className} aria-hidden="true" />;
   }
+  if (category === 'audio') {
+    return <Headphones className={className} aria-hidden="true" />;
+  }
+  if (category === 'video') {
+    return <Film className={className} aria-hidden="true" />;
+  }
   if (category === 'practice_qa') {
     return <ClipboardCheck className={className} aria-hidden="true" />;
   }
@@ -111,19 +125,38 @@ interface MaterialCardProps {
   artifact: RevisionArtifact;
   chapter: ChapterGroup;
   onPreview: (artifact: RevisionArtifact, chapter: ChapterGroup) => void;
+  isOpen?: boolean;
   variant?: 'default' | 'related';
 }
 
-function MaterialCard({ artifact, chapter, onPreview, variant = 'default' }: MaterialCardProps) {
+function MaterialCard({
+  artifact,
+  chapter,
+  onPreview,
+  isOpen = false,
+  variant = 'default',
+}: MaterialCardProps) {
   const visual = getCategoryVisualStyle(artifact.category);
   const sizeLabel = formatFileSize(artifact.sizeBytes);
+  const isMedia = artifact.category === 'audio' || artifact.category === 'video';
+  const durationLabel = artifact.demoContent?.durationLabel;
+
+  const actionLabel = isOpen
+    ? 'Focus window'
+    : artifact.category === 'audio'
+      ? 'Listen'
+      : artifact.category === 'video'
+        ? 'Watch'
+        : 'Preview';
 
   return (
     <div
       className={`bg-white border rounded-2xl p-4 flex flex-col justify-between gap-4 transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:shadow-sm ${
-        variant === 'related'
-          ? 'border-slate-200/90 hover:border-blue-200'
-          : 'border-slate-200 hover:border-blue-300'
+        isOpen
+          ? 'border-[#2563EB] ring-1 ring-[#2563EB]/20'
+          : variant === 'related'
+            ? 'border-slate-200/90 hover:border-blue-200'
+            : 'border-slate-200 hover:border-blue-300'
       }`}
     >
       <div className="flex items-start gap-3.5 min-w-0">
@@ -141,6 +174,12 @@ function MaterialCard({ artifact, chapter, onPreview, variant = 'default' }: Mat
           </h4>
           <p className="text-xs text-slate-500 mt-1 tabular-nums truncate">
             <span>{visual.label}</span>
+            {durationLabel && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <span className="font-mono">{durationLabel}</span>
+              </>
+            )}
             <span aria-hidden="true"> · </span>
             <span className="font-mono">{sizeLabel}</span>
             {artifact.subTopic ? ` · ${artifact.subTopic}` : ''}
@@ -151,15 +190,21 @@ function MaterialCard({ artifact, chapter, onPreview, variant = 'default' }: Mat
       <button
         type="button"
         onClick={() => onPreview(artifact, chapter)}
-        aria-label={`Preview ${artifact.title}`}
+        aria-label={`${actionLabel} ${artifact.title}`}
         className={`w-full py-2 px-3 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
-          variant === 'related'
-            ? 'bg-slate-50 hover:bg-[#EFF6FF] text-[#2563EB] border border-slate-200 hover:border-blue-200'
-            : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
+          isOpen
+            ? 'bg-[#EFF6FF] hover:bg-blue-100 text-[#2563EB] border border-blue-200'
+            : variant === 'related'
+              ? 'bg-slate-50 hover:bg-[#EFF6FF] text-[#2563EB] border border-slate-200 hover:border-blue-200'
+              : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
         }`}
       >
-        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-        <span>Preview</span>
+        {isMedia ? (
+          <Play className="w-3.5 h-3.5" aria-hidden="true" />
+        ) : (
+          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+        )}
+        <span>{actionLabel}</span>
       </button>
     </div>
   );
@@ -172,6 +217,7 @@ export function LibraryView({
   searchQuery,
   onSearchQueryChange,
   onOpenArtifact,
+  openArtifactIds,
   isSyncingDrive,
   driveError,
   connectedUserEmail,
@@ -181,9 +227,8 @@ export function LibraryView({
 }: LibraryViewProps) {
   const [selectedChapterKey, setSelectedChapterKey] = useState<string>('all');
   const [artifactFilter, setArtifactFilter] = useState<ArtifactFilterMode>('all');
-  const [searchSubjectScope, setSearchSubjectScope] = useState<SubjectId | 'all'>('all');
 
-  // Reset selected chapter whenever switching subjects
+  // Reset selected chapter & filter whenever switching subjects
   useEffect(() => {
     setSelectedChapterKey('all');
     setArtifactFilter('all');
@@ -196,13 +241,14 @@ export function LibraryView({
 
   const isSearching = searchQuery.trim().length > 0;
 
+  // Subject-exclusive search: strictly scoped to the currently active subject tab
   const searchResults = useMemo(() => {
     if (!isSearching) return [];
     return searchArchives(archives, searchQuery, {
-      subjectFilter: searchSubjectScope,
+      subjectFilter: activeArchive.meta.id,
       artifactFilter,
     });
-  }, [archives, isSearching, searchQuery, searchSubjectScope, artifactFilter]);
+  }, [archives, activeArchive.meta.id, isSearching, searchQuery, artifactFilter]);
 
   // Split sidebar entries into real syllabus Chapters vs Exam/Practice sections
   const { syllabusChapters, resourceSections } = useMemo(() => {
@@ -224,10 +270,23 @@ export function LibraryView({
     return activeArchive.chapters.filter((ch) => ch.chapterKey === selectedChapterKey);
   }, [activeArchive.chapters, selectedChapterKey]);
 
+  // Detect whether the active subject has any discovered audio or video media files
+  const subjectMediaTotals = useMemo(() => {
+    let audio = 0;
+    let video = 0;
+    for (const ch of activeArchive.chapters) {
+      audio += ch.audioOverviews.length;
+      video += ch.videoOverviews.length;
+    }
+    return { audio, video };
+  }, [activeArchive.chapters]);
+
   const filterCounts = useMemo(() => {
     let all = 0;
     let slides = 0;
     let infographic = 0;
+    let audio = 0;
+    let video = 0;
     let moduleCount = 0;
     let practiceQa = 0;
 
@@ -236,6 +295,8 @@ export function LibraryView({
         all += 1;
         if (art.category === 'slides') slides += 1;
         else if (art.category === 'infographic') infographic += 1;
+        else if (art.category === 'audio') audio += 1;
+        else if (art.category === 'video') video += 1;
         else if (art.category === 'module' || art.category === 'suggested_answers') moduleCount += 1;
         else if (art.category === 'practice_qa') practiceQa += 1;
       }
@@ -245,6 +306,8 @@ export function LibraryView({
       all,
       slides,
       infographic,
+      audio,
+      video,
       module: moduleCount,
       practice_qa: practiceQa,
     };
@@ -261,18 +324,44 @@ export function LibraryView({
       .filter((entry) => entry.filteredArtifacts.length > 0);
   }, [scopedChapters, artifactFilter]);
 
-  const filterButtons: Array<{
-    id: ArtifactFilterMode;
-    label: string;
-    count: number;
-    icon: typeof LayoutGrid;
-  }> = [
-    { id: 'all', label: 'All', count: filterCounts.all, icon: LayoutGrid },
-    { id: 'slides', label: 'Slide decks', count: filterCounts.slides, icon: MonitorPlay },
-    { id: 'infographic', label: 'Infographics', count: filterCounts.infographic, icon: BarChart3 },
-    { id: 'module', label: 'Modules & notes', count: filterCounts.module, icon: BookOpen },
-    { id: 'practice_qa', label: 'Practice Q&A', count: filterCounts.practice_qa, icon: ClipboardCheck },
-  ];
+  const filterButtons = useMemo(() => {
+    const base: Array<{
+      id: ArtifactFilterMode;
+      label: string;
+      count: number;
+      icon: typeof LayoutGrid;
+    }> = [
+      { id: 'all', label: 'All', count: filterCounts.all, icon: LayoutGrid },
+      { id: 'slides', label: 'Slide decks', count: filterCounts.slides, icon: MonitorPlay },
+      { id: 'infographic', label: 'Infographics', count: filterCounts.infographic, icon: BarChart3 },
+    ];
+    if (subjectMediaTotals.audio > 0) {
+      base.push({
+        id: 'audio',
+        label: 'Audio overviews',
+        count: filterCounts.audio,
+        icon: Headphones,
+      });
+    }
+    if (subjectMediaTotals.video > 0) {
+      base.push({
+        id: 'video',
+        label: 'Video overviews',
+        count: filterCounts.video,
+        icon: Film,
+      });
+    }
+    base.push(
+      { id: 'module', label: 'Modules & notes', count: filterCounts.module, icon: BookOpen },
+      {
+        id: 'practice_qa',
+        label: 'Practice Q&A',
+        count: filterCounts.practice_qa,
+        icon: ClipboardCheck,
+      },
+    );
+    return base;
+  }, [filterCounts, subjectMediaTotals]);
 
   const isLiveDrive =
     activeArchive.source === 'drive_public' || activeArchive.source === 'drive_oauth';
@@ -296,10 +385,7 @@ export function LibraryView({
                   role="tab"
                   type="button"
                   aria-selected={isSelected}
-                  onClick={() => {
-                    onSelectSubject(archive.meta.id);
-                    if (isSearching) onSearchQueryChange('');
-                  }}
+                  onClick={() => onSelectSubject(archive.meta.id)}
                   className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${
                     isSelected
                       ? 'bg-[#2563EB] text-white shadow-xs'
@@ -390,39 +476,24 @@ export function LibraryView({
           <section aria-label="Search results" className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
-                  Search results for &ldquo;{searchQuery.trim()}&rdquo;
+                <p className="text-xs font-semibold text-[#2563EB]">
+                  Subject-exclusive search · {activeArchive.meta.name}
+                </p>
+                <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mt-0.5">
+                  Search results in {activeArchive.meta.name} for &ldquo;{searchQuery.trim()}&rdquo;
                 </h1>
                 <p className="text-sm text-slate-500 mt-1 tabular-nums">
                   {searchResults.length}{' '}
-                  {searchResults.length === 1 ? 'chapter matched' : 'chapters matched'} — all
-                  companion materials from each matched chapter are shown alongside.
+                  {searchResults.length === 1 ? 'chapter matched' : 'chapters matched'} — switch
+                  subject tabs above to search another paper.
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <label htmlFor="search-subject-filter" className="sr-only">
-                  Filter search by subject
-                </label>
-                <select
-                  id="search-subject-filter"
-                  value={searchSubjectScope}
-                  onChange={(e) => setSearchSubjectScope(e.target.value as SubjectId | 'all')}
-                  className="h-9 px-3 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:border-[#2563EB]"
-                >
-                  <option value="all">All 5 Subjects</option>
-                  {archives.map((a) => (
-                    <option key={a.meta.id} value={a.meta.id}>
-                      {a.meta.name}
-                    </option>
-                  ))}
-                </select>
-
                 <button
                   type="button"
                   onClick={() => {
                     onSearchQueryChange('');
-                    setSearchSubjectScope('all');
                     setArtifactFilter('all');
                   }}
                   className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
@@ -436,24 +507,22 @@ export function LibraryView({
             {searchResults.length === 0 ? (
               <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-3">
                 <p className="text-lg font-bold text-slate-900">
-                  No matching chapters, standards, or files found
+                  No matching chapters, standards, or files in {activeArchive.meta.name}
                 </p>
                 <p className="text-sm text-slate-500 max-w-md mx-auto">
-                  Try searching a standard code like <span className="font-mono">Ind AS 115</span>,{' '}
-                  <span className="font-mono">SA 315</span>, or a topic such as{' '}
-                  <span className="font-mono">Leases</span> or{' '}
-                  <span className="font-mono">Business Combinations</span>.
+                  Search is scoped strictly to{' '}
+                  <span className="font-semibold text-slate-700">{activeArchive.meta.name}</span>.
+                  Try another keyword or switch to another subject tab above.
                 </p>
                 <button
                   type="button"
                   onClick={() => {
                     onSearchQueryChange('');
-                    setSearchSubjectScope('all');
                     setArtifactFilter('all');
                   }}
                   className="mt-2 px-4 py-2 text-sm font-medium text-white bg-[#2563EB] rounded-lg hover:bg-[#1D4ED8] transition-colors"
                 >
-                  Back to all chapters
+                  Back to {activeArchive.meta.name} chapters
                 </button>
               </div>
             ) : (
@@ -491,6 +560,7 @@ export function LibraryView({
                           artifact={artifact}
                           chapter={group.chapter}
                           onPreview={onOpenArtifact}
+                          isOpen={openArtifactIds.has(artifact.id)}
                         />
                       ))}
                     </div>
@@ -507,6 +577,7 @@ export function LibraryView({
                               artifact={sibling}
                               chapter={group.chapter}
                               onPreview={onOpenArtifact}
+                              isOpen={openArtifactIds.has(sibling.id)}
                               variant="related"
                             />
                           ))}
@@ -715,6 +786,8 @@ export function LibraryView({
                     );
                     const slideGroup = filteredArtifacts.filter((a) => a.category === 'slides');
                     const infoGroup = filteredArtifacts.filter((a) => a.category === 'infographic');
+                    const audioGroup = filteredArtifacts.filter((a) => a.category === 'audio');
+                    const videoGroup = filteredArtifacts.filter((a) => a.category === 'video');
                     const practiceGroup = filteredArtifacts.filter(
                       (a) => a.category === 'practice_qa',
                     );
@@ -746,6 +819,18 @@ export function LibraryView({
                         label: 'Infographics',
                         icon: BarChart3,
                         items: infoGroup,
+                      },
+                      {
+                        key: 'audio',
+                        label: 'Audio overviews',
+                        icon: Headphones,
+                        items: audioGroup,
+                      },
+                      {
+                        key: 'video',
+                        label: 'Video overviews',
+                        icon: Film,
+                        items: videoGroup,
                       },
                       {
                         key: 'practice',
@@ -807,6 +892,7 @@ export function LibraryView({
                                 artifact={artifact}
                                 chapter={chapter}
                                 onPreview={onOpenArtifact}
+                                isOpen={openArtifactIds.has(artifact.id)}
                               />
                             ))}
                           </div>
@@ -832,6 +918,7 @@ export function LibraryView({
                                         artifact={artifact}
                                         chapter={chapter}
                                         onPreview={onOpenArtifact}
+                                        isOpen={openArtifactIds.has(artifact.id)}
                                       />
                                     ))}
                                   </div>

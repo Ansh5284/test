@@ -29,7 +29,14 @@ const MODULE_WRAPPER_REGEX =
   /^(?:modules?(?:\s+part\s+[a-z0-9]+)?|study\s*modules?|icai\s*modules?|textbooks?|bare\s*standards?|notes?|handouts?|study\s*material)$/i;
 const REVISION_WRAPPER_REGEX =
   /^(?:revisions?(?:\s+slides?(?:\s*(?:&|and)\s*(?:infographics?|charts?))?)?|revision\s*slides?|slides?(?:\s*decks?)?|infographics?|charts?|diagrams?|visuals?|mind\s*maps?|summary|summaries|flashcards?)$/i;
+const AUDIO_WRAPPER_REGEX =
+  /^(?:audio(?:\s*(?:overviews?|summaries?|revisions?|notes?|files?|clips?))?|podcasts?|voice\s*notes?)$/i;
+const VIDEO_WRAPPER_REGEX =
+  /^(?:video(?:\s*(?:overviews?|lectures?|revisions?|summaries?|explainers?|files?|clips?))?|media(?:\s*files?)?|recordings?)$/i;
 const QUIZ_WRAPPER_REGEX = /^(?:quiz|quizzes|mcq|mcqs|pop\s*quiz|daily\s*quiz|weekly\s*quiz)$/i;
+
+const AUDIO_EXT_REGEX = /\.(mp3|m4a|wav|ogg|aac|flac|opus|wma|aiff?)$/i;
+const VIDEO_EXT_REGEX = /\.(mp4|webm|mov|mkv|avi|m4v|ogv|mpeg|mpg|3gp)$/i;
 
 const STANDARD_REGEXES: RegExp[] = [
   /\bInd\s*AS\s*\d+[A-Z]?\b/gi,
@@ -80,6 +87,11 @@ const STOPWORDS = new Set([
   'infographics',
   'chart',
   'charts',
+  'audio',
+  'video',
+  'overview',
+  'overviews',
+  'podcast',
   'summary',
   'final',
   'ca',
@@ -89,6 +101,16 @@ const STOPWORDS = new Set([
   'expenses',
   'expense',
 ]);
+
+function isCategoryWrapperSegment(seg: string): boolean {
+  return (
+    MODULE_WRAPPER_REGEX.test(seg) ||
+    REVISION_WRAPPER_REGEX.test(seg) ||
+    AUDIO_WRAPPER_REGEX.test(seg) ||
+    VIDEO_WRAPPER_REGEX.test(seg) ||
+    QUIZ_WRAPPER_REGEX.test(seg)
+  );
+}
 
 /**
  * Strips leading folder ordering prefixes like "0. ", "1. ", "3. ", "z. "
@@ -156,7 +178,7 @@ function extractPrimaryIndAsNumber(text: string): number | null {
 
 /**
  * Classifies a Drive file into:
- * module | slides | infographic | practice_qa | suggested_answers | quiz_json | other
+ * module | slides | infographic | audio | video | practice_qa | suggested_answers | quiz_json | other
  */
 export function classifyArtifact(
   item: Pick<DriveRawItem, 'name' | 'mimeType' | 'pathSegments'>,
@@ -175,12 +197,38 @@ export function classifyArtifact(
     return 'quiz_json';
   }
 
-  // 2. Suggested Answers folder
+  // 2. Audio Overviews & Audio Playback Files (discovered anywhere, including inside chapter Revisions folders)
+  if (
+    mimeLower.startsWith('audio/') ||
+    AUDIO_EXT_REGEX.test(nameLower) ||
+    strippedSegments.some((s) => AUDIO_WRAPPER_REGEX.test(s)) ||
+    (/\b(audio\s*overview|podcast|voice\s*note|audio\s*summary|audio\s*revision)\b/i.test(
+      nameLower,
+    ) &&
+      !nameLower.endsWith('.pdf') &&
+      !nameLower.endsWith('.pptx'))
+  ) {
+    return 'audio';
+  }
+
+  // 3. Video Overviews & Video Playback Files (discovered anywhere, including inside chapter Revisions folders)
+  if (
+    mimeLower.startsWith('video/') ||
+    VIDEO_EXT_REGEX.test(nameLower) ||
+    strippedSegments.some((s) => VIDEO_WRAPPER_REGEX.test(s)) ||
+    (/\b(video\s*overview|video\s*lecture|video\s*revision|explainer\s*video)\b/i.test(nameLower) &&
+      !nameLower.endsWith('.pdf') &&
+      !nameLower.endsWith('.pptx'))
+  ) {
+    return 'video';
+  }
+
+  // 4. Suggested Answers folder
   if (strippedSegments.some((s) => SUGGESTED_ANSWERS_REGEX.test(s))) {
     return 'suggested_answers';
   }
 
-  // 3. Practice Questions / Dated test folders
+  // 5. Practice Questions / Dated test folders
   if (
     strippedSegments.some(
       (s) => PRACTICE_QUESTIONS_REGEX.test(s) || DATE_FOLDER_REGEX.test(s.trim()),
@@ -190,7 +238,7 @@ export function classifyArtifact(
     return 'practice_qa';
   }
 
-  // 4. Image files or explicit chart/infographic keywords
+  // 6. Image files or explicit chart/infographic keywords
   if (
     mimeLower.startsWith('image/') ||
     /\.(png|jpe?g|webp|svg|avif)$/i.test(nameLower) ||
@@ -199,7 +247,7 @@ export function classifyArtifact(
     return 'infographic';
   }
 
-  // 5. Presentation files or explicit slide deck keywords
+  // 7. Presentation files or explicit slide deck keywords
   if (
     mimeLower.includes('presentation') ||
     mimeLower.includes('powerpoint') ||
@@ -209,7 +257,7 @@ export function classifyArtifact(
     return 'slides';
   }
 
-  // 6. Explicit module / bare standards / notes keywords in filename or immediate parent folders
+  // 8. Explicit module / bare standards / notes keywords in filename or immediate parent folders
   if (
     /(module|study\s*mat|textbook|handout|full\s*notes|comprehensive|workbook|bare\s*standard)/i.test(
       nameLower,
@@ -228,8 +276,6 @@ export function classifyArtifact(
       return 'infographic';
     }
     if (REVISION_WRAPPER_REGEX.test(seg)) {
-      // PDFs placed inside Revisions/ folders (e.g. NotebookLM slide decks) belong to Slide decks
-      // unless explicitly marked as notes/modules above
       return 'slides';
     }
     if (MODULE_WRAPPER_REGEX.test(seg)) {
@@ -267,7 +313,7 @@ interface ChapterInference {
 function stripArtifactSuffixes(text: string): string {
   return text
     .replace(
-      /\b(study\s*module|module|revision\s*slides?|slides?|infographics?|charts?|mind\s*maps?|summary|deck|notes|handout|final|v\d+)\b/gi,
+      /\b(study\s*module|module|revision\s*slides?|slides?|infographics?|charts?|mind\s*maps?|audio\s*overviews?|video\s*overviews?|podcasts?|summary|deck|notes|handout|final|v\d+)\b/gi,
       '',
     )
     .replace(/[-–—:|_/]+/g, ' ')
@@ -306,12 +352,7 @@ function detectPartInfo(
 }
 
 /**
- * Infers unified chapter metadata from ANY Drive hierarchy:
- * - Dedicated Exam sections: "2. ICAI Suggested Answers", "1. Suggested Answers", "4. Practice Questions", "z. Practice Questions", dated folders "04-10-2026"
- * - Chapter-ancestor-first: "Chapter 2. General Auditing Principles.../SA 240/file.pdf" stays in Chapter 2 with subTopic="SA 240"
- * - Part-aware chapters: "0. Modules Part A/Chapter 1 Supply..." vs "0. Modules Part B/Chapter 1 Levy..." stay distinct!
- * - Topic folders inside "3. Revisions/<Topic>" or "Revisions/<Topic>" (later unified with matching Modules in post-pass!)
- * - Flat Ind AS / Chapter PDFs inside "1. Modules/", "0. Modules/", "Modules/"
+ * Infers unified chapter metadata from ANY Drive hierarchy, including nested Audio/Video folders.
  */
 export function inferChapter(
   fileName: string,
@@ -336,10 +377,7 @@ export function inferChapter(
 
   // 2. Dedicated Practice Questions & Dated Test Folders section
   const dateSeg = strippedSegments.find((seg) => DATE_FOLDER_REGEX.test(seg.trim()));
-  if (
-    strippedSegments.some((seg) => PRACTICE_QUESTIONS_REGEX.test(seg)) ||
-    Boolean(dateSeg)
-  ) {
+  if (strippedSegments.some((seg) => PRACTICE_QUESTIONS_REGEX.test(seg)) || Boolean(dateSeg)) {
     return {
       chapterKey: 'section-practice-questions',
       chapterNumber: null,
@@ -350,11 +388,10 @@ export function inferChapter(
     };
   }
 
-  // 3. CHAPTER-ANCESTOR-FIRST: If ANY folder segment explicitly starts with "Chapter <N>" (or Unit/Topic <N>),
-  // ALWAYS anchor to the OUTERMOST chapter folder and treat deeper folders (SA 240, Bare Standards, Notes) as subTopic!
+  // 3. CHAPTER-ANCESTOR-FIRST
   for (let i = 0; i < strippedSegments.length; i++) {
     const seg = strippedSegments[i];
-    if (MODULE_WRAPPER_REGEX.test(seg) || REVISION_WRAPPER_REGEX.test(seg) || QUIZ_WRAPPER_REGEX.test(seg)) {
+    if (isCategoryWrapperSegment(seg)) {
       continue;
     }
     const chMatch = seg.match(CHAPTER_PREFIX_REGEX);
@@ -363,7 +400,7 @@ export function inferChapter(
       const remainder = chMatch[2]?.replace(/^[.\-:\s]+/, '').trim() || `Chapter ${num}`;
       const deeperSegments = strippedSegments
         .slice(i + 1)
-        .filter((s) => !MODULE_WRAPPER_REGEX.test(s) && !REVISION_WRAPPER_REGEX.test(s));
+        .filter((s) => !isCategoryWrapperSegment(s));
       const subTopic =
         deeperSegments.length > 0
           ? deeperSegments.join(' · ')
@@ -382,17 +419,11 @@ export function inferChapter(
     }
   }
 
-  // 4. Filter out generic category wrapper folders (0. Modules, 3. Revisions, Modules Part A, Slides, Infographics, etc.)
+  // 4. Filter out generic category wrapper folders (including Audio Overviews / Video Overviews)
   const meaningfulSegments = strippedSegments.filter(
-    (seg) =>
-      !MODULE_WRAPPER_REGEX.test(seg) &&
-      !REVISION_WRAPPER_REGEX.test(seg) &&
-      !QUIZ_WRAPPER_REGEX.test(seg) &&
-      !DATE_FOLDER_REGEX.test(seg),
+    (seg) => !isCategoryWrapperSegment(seg) && !DATE_FOLDER_REGEX.test(seg),
   );
 
-  // If there is a meaningful topic folder (e.g., "3. Revisions / Business Combinations" or "Revisions / Accounts and Records"),
-  // anchor to the FIRST (outermost) topic folder and preserve any deeper subfolder as subTopic!
   if (meaningfulSegments.length > 0) {
     const topSeg = meaningfulSegments[0];
     const deeperSub = meaningfulSegments.slice(1).join(' · ') || null;
@@ -433,10 +464,9 @@ export function inferChapter(
     };
   }
 
-  // 5. Flat file inside a category wrapper folder ("1. Modules/", "0. Modules Part A/", "Modules/") or Subject root
+  // 5. Flat file inside a category wrapper folder or subject root
   const baseName = cleanDisplayTitle(fileName);
 
-  // 5a. Explicit "Chapter <N> <Title>" in filename
   const fileChMatch = baseName.match(CHAPTER_PREFIX_REGEX);
   if (fileChMatch) {
     const num = parseInt(fileChMatch[1], 10);
@@ -451,7 +481,6 @@ export function inferChapter(
     };
   }
 
-  // 5b. Leading numbered filename ("01 - Revenue")
   const fileLeadNumMatch = !DATE_FOLDER_REGEX.test(baseName)
     ? baseName.match(LEADING_NUM_REGEX)
     : null;
@@ -468,11 +497,9 @@ export function inferChapter(
     };
   }
 
-  // 5c. Primary standard in filename (e.g., "Ind AS 103 Business Combinations.pdf" -> "Ind AS 103 — Business Combinations")
   if (standards.length > 0) {
     const primaryStd = standards[0];
     const stripped = stripArtifactSuffixes(baseName);
-    // Cleanly format "Ind AS 103 Business Combinations" while avoiding duplicate standard prefix
     const titleWithoutStd = stripped
       .replace(new RegExp(`^${primaryStd.replace(/\s+/g, '\\s*')}[\\s\\-–—:]*`, 'i'), '')
       .trim();
@@ -488,7 +515,6 @@ export function inferChapter(
     };
   }
 
-  // 5d. Root-level trackers/guides or uncategorized files inside subject root
   if (pathSegments.length === 0) {
     return {
       chapterKey: 'general-resources',
@@ -500,8 +526,7 @@ export function inferChapter(
     };
   }
 
-  // 5e. Flat file inside Modules/ without Chapter or Ind AS number -> own topic so it isn't dumped into General
-  if (strippedSegments.some((s) => MODULE_WRAPPER_REGEX.test(s))) {
+  if (strippedSegments.some((s) => isCategoryWrapperSegment(s))) {
     const stripped = stripArtifactSuffixes(baseName) || baseName;
     return {
       chapterKey: `${partKeyPrefix}topic-${slugifyKey(stripped)}`,
@@ -523,11 +548,6 @@ export function inferChapter(
   };
 }
 
-/**
- * Canonicalizes a chapter/folder title into domain-normalized tokens for cross-folder matching
- * (e.g., "The Effect of Changes in Forex Rates" <-> "Ind AS 21 The Effects of Changes in Foreign Exchange Rates",
- *  "ECO" <-> "Electronic Commerce Transactions", "Clubbing of Income" <-> "Income of other persons...").
- */
 function canonicalizeTopicTokens(title: string): string[] {
   let text = title
     .toLowerCase()
@@ -536,7 +556,6 @@ function canonicalizeTopicTokens(title: string): string[] {
     .replace(/\bpart\s*[ab]\b/gi, ' ')
     .replace(/&/g, ' and ');
 
-  // Domain-specific abbreviation & typo expansions observed in real CA Final Drive folders
   const replacements: Array<[RegExp, string]> = [
     [/\bforex\b/g, 'foreign exchange'],
     [/\beco\b/g, 'electronic commerce'],
@@ -568,10 +587,6 @@ function canonicalizeTopicTokens(title: string): string[] {
   return Array.from(new Set(rawTokens));
 }
 
-/**
- * Computes a topic similarity score between a topic-only revision chapter (e.g. "Assets held for Sale")
- * and an anchored module chapter (e.g. "Ind AS 105 — Non Current Assets held for Sale and Discontinued Operations").
- */
 function computeTopicMatchScore(sourceTokens: string[], targetTokens: string[]): number {
   if (sourceTokens.length === 0 || targetTokens.length === 0) return 0;
 
@@ -594,18 +609,14 @@ function computeTopicMatchScore(sourceTokens: string[], targetTokens: string[]):
   const coverageOfSource = overlap / sourceTokens.length;
   const coverageOfSmaller = overlap / smallerSize;
 
-  // Strong multi-token match (e.g. "business combination", "asset held sale", "foreign exchange rate", "electronic commerce")
   if (overlap >= 1.7 && coverageOfSmaller >= 0.6) {
     return coverageOfSource * 100 + overlap * 15;
   }
 
-  // Exact single-word distinctive topic match (e.g., "inventory", "lease", "agriculture", "refund", "registration", "return", "payment")
   if (sourceTokens.length === 1 && overlap >= 0.85) {
-    // Prefer closer title lengths so "Payment" matches "Payment of Tax" over a 6-word chapter
     return 75 + (1 / targetTokens.length) * 20;
   }
 
-  // Special case for "Other Sources" matching "Income from Other Sources" (2 tokens: other, source)
   if (overlap >= 1.7 && coverageOfSource >= 0.5) {
     return coverageOfSource * 90 + overlap * 10;
   }
@@ -627,18 +638,10 @@ function mergeChapterInto(target: ChapterGroup, source: ChapterGroup): void {
   }
 }
 
-/**
- * Post-pass unifier that merges topic-only folders (like FR `3. Revisions/Business Combinations`
- * or IDT `Revisions/ECO` or DT `Revisions/Clubbing of Income`) into their corresponding
- * Module chapter (`Ind AS 103 — Business Combinations`, `Chapter 12 Electronic Commerce Transactions`, etc.)
- * so ALL materials for a chapter live together in ONE section.
- */
 function unifyRelatedChapters(groups: ChapterGroup[]): ChapterGroup[] {
   const nonChapterGroups = groups.filter((g) => g.sectionKind !== 'chapter');
   const chapterGroups = groups.filter((g) => g.sectionKind === 'chapter');
 
-  // Identify anchored chapters (numbered chapters OR standard-coded chapters like Ind AS 103)
-  // vs topic-only chapters (e.g. from "3. Revisions/<Topic>" without a chapter or Ind AS number)
   const anchored: ChapterGroup[] = [];
   const topicOnly: ChapterGroup[] = [];
 
@@ -654,7 +657,6 @@ function unifyRelatedChapters(groups: ChapterGroup[]): ChapterGroup[] {
     }
   }
 
-  // Special multi-standard umbrella check for FR (e.g. "Financial Instruments" folder vs Ind AS 32/107/109)
   const unmatchedTopicOnly: ChapterGroup[] = [];
 
   for (const src of topicOnly) {
@@ -663,11 +665,9 @@ function unifyRelatedChapters(groups: ChapterGroup[]): ChapterGroup[] {
     let bestScore = 0;
 
     for (const candidate of anchored) {
-      // Never merge Part A (GST) with Part B (Customs)
       if (src.partLabel && candidate.partLabel && src.partLabel !== candidate.partLabel) {
         continue;
       }
-      // For IDT Revisions (which are GST topics with partLabel=null), prefer Part A over Part B
       const partBonus =
         !src.partLabel && candidate.partLabel?.includes('Part A')
           ? 8
@@ -675,7 +675,6 @@ function unifyRelatedChapters(groups: ChapterGroup[]): ChapterGroup[] {
             ? -25
             : 0;
 
-      // Direct standard overlap check (e.g. a revision folder whose files mention Ind AS 109)
       let stdBonus = 0;
       for (const s of src.standards) {
         if (candidate.standards.some((cs) => cs.toLowerCase() === s.toLowerCase())) {
@@ -687,7 +686,6 @@ function unifyRelatedChapters(groups: ChapterGroup[]): ChapterGroup[] {
       const candTokens = canonicalizeTopicTokens(candidate.title);
       const tokenScore = computeTopicMatchScore(srcTokens, candTokens);
 
-      // Also check candidate's module filenames in case the chapter title was generic
       let fileScore = 0;
       if (tokenScore === 0 && candidate.allArtifacts.length > 0) {
         const modTokens = canonicalizeTopicTokens(candidate.allArtifacts[0].title);
@@ -708,7 +706,6 @@ function unifyRelatedChapters(groups: ChapterGroup[]): ChapterGroup[] {
     }
   }
 
-  // Also deduplicate among remaining unmatchedTopicOnly if two topic folders share near-identical canonical tokens
   const dedupedTopicOnly: ChapterGroup[] = [];
   for (const src of unmatchedTopicOnly) {
     const srcTokens = canonicalizeTopicTokens(src.title);
@@ -727,9 +724,6 @@ function unifyRelatedChapters(groups: ChapterGroup[]): ChapterGroup[] {
   return [...anchored, ...dedupedTopicOnly, ...nonChapterGroups];
 }
 
-/**
- * Generates Google Drive's view-only preview embed URL (no file size limit, streams server-side).
- */
 export function buildDrivePreviewUrl(fileId: string): string {
   return `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`;
 }
@@ -738,6 +732,8 @@ function rebuildChapterBuckets(group: ChapterGroup): void {
   const modules: RevisionArtifact[] = [];
   const slides: RevisionArtifact[] = [];
   const infographics: RevisionArtifact[] = [];
+  const audioOverviews: RevisionArtifact[] = [];
+  const videoOverviews: RevisionArtifact[] = [];
   const practiceQa: RevisionArtifact[] = [];
   const otherFiles: RevisionArtifact[] = [];
 
@@ -748,6 +744,10 @@ function rebuildChapterBuckets(group: ChapterGroup): void {
       slides.push(art);
     } else if (art.category === 'infographic') {
       infographics.push(art);
+    } else if (art.category === 'audio') {
+      audioOverviews.push(art);
+    } else if (art.category === 'video') {
+      videoOverviews.push(art);
     } else if (art.category === 'practice_qa') {
       practiceQa.push(art);
     } else {
@@ -761,16 +761,28 @@ function rebuildChapterBuckets(group: ChapterGroup): void {
   modules.sort(byTitle);
   slides.sort(byTitle);
   infographics.sort(byTitle);
+  audioOverviews.sort(byTitle);
+  videoOverviews.sort(byTitle);
   practiceQa.sort(byTitle);
   otherFiles.sort(byTitle);
 
   group.modules = modules;
   group.slides = slides;
   group.infographics = infographics;
+  group.audioOverviews = audioOverviews;
+  group.videoOverviews = videoOverviews;
   group.practiceQa = practiceQa;
   group.revisionVisuals = [...slides, ...infographics];
   group.otherFiles = otherFiles;
-  group.allArtifacts = [...modules, ...slides, ...infographics, ...practiceQa, ...otherFiles];
+  group.allArtifacts = [
+    ...modules,
+    ...slides,
+    ...infographics,
+    ...audioOverviews,
+    ...videoOverviews,
+    ...practiceQa,
+    ...otherFiles,
+  ];
 }
 
 const SECTION_ORDER: Record<ChapterSectionKind, number> = {
@@ -780,10 +792,6 @@ const SECTION_ORDER: Record<ChapterSectionKind, number> = {
   general: 3,
 };
 
-/**
- * Normalizes a flat list of recursive Google Drive items from ANY subject folder structure
- * into resilient, unified, cleanly sorted chapter groups + separated JSON quiz files.
- */
 export function normalizeDriveTreeToChapters(
   subjectId: SubjectId,
   rawItems: DriveRawItem[],
@@ -825,7 +833,6 @@ export function normalizeDriveTreeToChapters(
       continue;
     }
 
-    // Merge into existing chapter if matching chapterKey OR (for regular chapters only) matching primary Ind AS/SA standard
     let targetKey = inferred.chapterKey;
     if (
       inferred.sectionKind === 'chapter' &&
@@ -842,7 +849,6 @@ export function normalizeDriveTreeToChapters(
         ) {
           continue;
         }
-        // Only merge via primary standard when both are standard-driven or one has no chapter number
         if (
           (inferred.chapterNumber === null || existingGroup.chapterNumber === null) &&
           existingGroup.standards.some((s) => s.toLowerCase() === primaryStdLower)
@@ -869,6 +875,8 @@ export function normalizeDriveTreeToChapters(
         modules: [],
         slides: [],
         infographics: [],
+        audioOverviews: [],
+        videoOverviews: [],
         practiceQa: [],
         revisionVisuals: [],
         otherFiles: [],
@@ -876,7 +884,6 @@ export function normalizeDriveTreeToChapters(
       };
       chapterMap.set(targetKey, group);
     } else {
-      // Prefer a richer chapter title over generic "Chapter 1"
       if (
         /^chapter\s+\d+$/i.test(group.title) &&
         !/^chapter\s+\d+$/i.test(inferred.chapterTitle) &&
@@ -900,20 +907,12 @@ export function normalizeDriveTreeToChapters(
     group.allArtifacts.push(artifact);
   }
 
-  // Cross-folder topic unification pass (merges FR 1. Modules + 3. Revisions, IDT Modules + Revisions, DT Modules + Revisions)
   const unified = unifyRelatedChapters(Array.from(chapterMap.values()));
 
-  // Rebuild sorted category buckets per chapter
   for (const ch of unified) {
     rebuildChapterBuckets(ch);
   }
 
-  // Deterministic chapter sorting:
-  // 1) Chapters first, then Suggested Answers, Practice Questions, General
-  // 2) Within chapters: Part A before Part B (if applicable)
-  // 3) Numbered chapters ascending (Ch 1..N)
-  // 4) Ind AS numbered chapters ascending numerically (Ind AS 1, 2, 7, 8 ... 101, 102, 103 ... 115, 116)
-  // 5) Alphabetical fallback
   const chapters = unified.sort((a, b) => {
     const secDiff = SECTION_ORDER[a.sectionKind] - SECTION_ORDER[b.sectionKind];
     if (secDiff !== 0) return secDiff;
