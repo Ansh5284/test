@@ -25,14 +25,19 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import type { ChapterGroup, RevisionArtifact, ViewerWindowInstance } from '../types/archive';
+import { DRIVE_CONFIG } from '../config/driveConfig';
+import { getAccessToken } from '../services/googleAuth';
 import {
   buildStandaloneViewerUrl,
   clampWindowRect,
   type WindowRect,
 } from '../utils/windowManager';
 
+export const PLAYBACK_SPEEDS = [1, 1.25, 1.5, 1.75, 2] as const;
+
 interface ProtectedViewerWindowProps {
   windowInstance: ViewerWindowInstance;
+  subjectChapters: ChapterGroup[];
   isFocused: boolean;
   standaloneMode?: boolean;
   onFocus: () => void;
@@ -41,11 +46,23 @@ interface ProtectedViewerWindowProps {
   onMinimize?: () => void;
   onClose: () => void;
   onSelectArtifactInWindow: (next: RevisionArtifact) => void;
+  onSelectChapterInWindow: (nextChapter: ChapterGroup) => void;
   onOpenArtifactInNewWindow?: (next: RevisionArtifact) => void;
   hubReturnUrl?: string;
 }
 
 type ResizeDirection = 'e' | 's' | 'w' | 'se' | 'sw';
+
+function formatChapterOptionLabel(ch: ChapterGroup): string {
+  if (ch.sectionKind !== 'chapter') return `${ch.title} (${ch.allArtifacts.length})`;
+  if (ch.chapterNumber !== null) {
+    const prefix = ch.partLabel?.includes('Part B')
+      ? `Part B · Ch ${ch.chapterNumber}`
+      : `Ch ${ch.chapterNumber}`;
+    return `${prefix}. ${ch.title} (${ch.allArtifacts.length})`;
+  }
+  return `${ch.title} (${ch.allArtifacts.length})`;
+}
 
 function getCategoryDisplay(category: RevisionArtifact['category']): string {
   switch (category) {
@@ -196,12 +213,6 @@ function DemoMediaPlayer({ artifact }: { artifact: RevisionArtifact }) {
   }, [chapters, currentSec]);
 
   const progressPct = totalSeconds > 0 ? Math.min(100, (currentSec / totalSeconds) * 100) : 0;
-  const speeds = [1, 1.25, 1.5, 2];
-
-  const handleCycleSpeed = () => {
-    const nextIdx = (speeds.indexOf(speed) + 1) % speeds.length;
-    setSpeed(speeds[nextIdx]);
-  };
 
   const bars = [
     24, 48, 36, 68, 84, 52, 74, 92, 60, 44, 78, 96, 66, 54, 88, 72, 40, 62, 82, 58, 70, 90, 46,
@@ -374,19 +385,38 @@ function DemoMediaPlayer({ artifact }: { artifact: RevisionArtifact }) {
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCycleSpeed}
-                aria-label="Change playback speed"
-                className={`px-2.5 py-1.5 rounded-lg border font-mono text-xs font-semibold transition-colors ${
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Playback speed"
+                className={`inline-flex items-center rounded-lg border p-0.5 ${
                   isVideo
-                    ? 'border-slate-700 text-slate-200 hover:bg-slate-800'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    ? 'border-slate-700 bg-slate-950/60'
+                    : 'border-slate-200 bg-white'
                 }`}
               >
-                {speed}x
-              </button>
+                {PLAYBACK_SPEEDS.map((rate) => {
+                  const active = speed === rate;
+                  return (
+                    <button
+                      key={rate}
+                      type="button"
+                      onClick={() => setSpeed(rate)}
+                      aria-pressed={active}
+                      aria-label={`Set playback speed to ${rate}x`}
+                      className={`px-2 py-1 rounded-md font-mono text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-[#2563EB] text-white'
+                          : isVideo
+                            ? 'text-slate-300 hover:text-white hover:bg-slate-800'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                      }`}
+                    >
+                      {rate}x
+                    </button>
+                  );
+                })}
+              </div>
               <span
                 className={`inline-flex items-center gap-1 text-xs ${
                   isVideo ? 'text-slate-400' : 'text-slate-500'
@@ -460,8 +490,319 @@ function DemoMediaPlayer({ artifact }: { artifact: RevisionArtifact }) {
   );
 }
 
+/**
+ * Custom View-Only HTML5 Audio Stream Player for live Google Drive audio files.
+ * Provides native pitch-preserved 1x / 1.25x / 1.5x / 1.75x / 2x playback speeds with zero download button,
+ * and falls back seamlessly to the Google Drive /preview iframe if direct streaming is unavailable.
+ */
+function LiveDriveAudioPlayer({
+  artifact,
+  isInteracting,
+}: {
+  artifact: RevisionArtifact;
+  isInteracting: boolean;
+}) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [audioSrc, setAudioSrc] = useState<string | null>(null);
+  const [useIframeFallback, setUseIframeFallback] = useState(false);
+  const [isLoadingStream, setIsLoadingStream] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentSec, setCurrentSec] = useState(0);
+  const [durationSec, setDurationSec] = useState(0);
+  const [speed, setSpeed] = useState<number>(1);
+
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl: string | null = null;
+
+    setUseIframeFallback(false);
+    setIsLoadingStream(true);
+    setIsPlaying(false);
+    setCurrentSec(0);
+    setDurationSec(0);
+
+    async function resolveAudioStream() {
+      try {
+        const token = await getAccessToken();
+        if (token) {
+          const resp = await fetch(
+            `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(artifact.id)}?alt=media`,
+            { headers: { Authorization: `Bearer ${token}` } },
+          );
+          if (!resp.ok) throw new Error(`Drive audio stream failed (${resp.status})`);
+          const blob = await resp.blob();
+          if (cancelled) return;
+          objectUrl = URL.createObjectURL(blob);
+          setAudioSrc(objectUrl);
+          setIsLoadingStream(false);
+          return;
+        }
+
+        const apiKey = DRIVE_CONFIG.apiKey.trim();
+        if (apiKey) {
+          const publicStreamUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(
+            artifact.id,
+          )}?alt=media&key=${encodeURIComponent(apiKey)}`;
+          if (!cancelled) {
+            setAudioSrc(publicStreamUrl);
+            setIsLoadingStream(false);
+          }
+          return;
+        }
+
+        if (!cancelled) {
+          setUseIframeFallback(true);
+          setIsLoadingStream(false);
+        }
+      } catch {
+        if (!cancelled) {
+          setUseIframeFallback(true);
+          setIsLoadingStream(false);
+        }
+      }
+    }
+
+    void resolveAudioStream();
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [artifact.id]);
+
+  // Apply chosen playback speed with pitch preservation whenever speed changes
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    el.playbackRate = speed;
+    if ('preservesPitch' in el) {
+      el.preservesPitch = true;
+    }
+  }, [speed, audioSrc]);
+
+  if (useIframeFallback && artifact.drivePreviewUrl) {
+    return (
+      <div className="relative w-full h-full min-h-[360px] bg-white rounded-xl overflow-hidden border border-slate-200">
+        <iframe
+          title={artifact.title}
+          src={artifact.drivePreviewUrl}
+          className={`w-full h-full border-0 ${isInteracting ? 'pointer-events-none' : ''}`}
+          allow="autoplay; fullscreen"
+          sandbox="allow-scripts allow-same-origin"
+        />
+        <div
+          aria-hidden="true"
+          title="External pop-out and download are disabled"
+          onContextMenu={(e) => e.preventDefault()}
+          className="absolute top-0 right-0 w-20 h-14 bg-transparent cursor-not-allowed z-10"
+        />
+      </div>
+    );
+  }
+
+  const togglePlay = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    if (el.paused) {
+      el.playbackRate = speed;
+      el.play().catch(() => {
+        setUseIframeFallback(true);
+      });
+    } else {
+      el.pause();
+    }
+  };
+
+  const seekBy = (delta: number) => {
+    const el = audioRef.current;
+    if (!el) return;
+    const maxVal = durationSec || el.duration || 0;
+    const next = Math.min(Math.max(0, el.currentTime + delta), maxVal || el.currentTime + delta);
+    el.currentTime = next;
+    setCurrentSec(next);
+  };
+
+  const progressPct = durationSec > 0 ? Math.min(100, (currentSec / durationSec) * 100) : 0;
+  const bars = [
+    24, 48, 36, 68, 84, 52, 74, 92, 60, 44, 78, 96, 66, 54, 88, 72, 40, 62, 82, 58, 70, 90, 46,
+    34, 64, 76, 50, 42,
+  ];
+
+  return (
+    <div className="mx-auto max-w-3xl bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+      {audioSrc && (
+        <audio
+          ref={audioRef}
+          src={audioSrc}
+          preload="metadata"
+          controlsList="nodownload"
+          onLoadedMetadata={(e) => {
+            const el = e.currentTarget;
+            setDurationSec(Number.isFinite(el.duration) ? el.duration : 0);
+            el.playbackRate = speed;
+          }}
+          onTimeUpdate={(e) => setCurrentSec(e.currentTarget.currentTime)}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          onEnded={() => setIsPlaying(false)}
+          onError={() => setUseIframeFallback(true)}
+          className="hidden"
+        />
+      )}
+
+      <div className="p-6 sm:p-8 bg-gradient-to-br from-[#EFF6FF] via-white to-violet-50/70 space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2563EB]">
+            <Headphones className="w-4 h-4" aria-hidden="true" />
+            <span>Audio Overview · Live Drive Stream</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-500">
+            <Lock className="w-3 h-3" aria-hidden="true" />
+            <span>View-only · No download</span>
+          </span>
+        </div>
+
+        <div className="space-y-1">
+          <h3 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
+            {artifact.title}
+          </h3>
+          <p className="font-mono text-xs text-slate-500 truncate">
+            {artifact.folderBreadcrumb.join(' / ')} · {artifact.rawFileName}
+          </p>
+        </div>
+
+        <div
+          aria-hidden="true"
+          className="h-16 flex items-end gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200/90"
+        >
+          {bars.map((heightPct, i) => {
+            const barProgress = ((i + 1) / bars.length) * 100;
+            const filled = barProgress <= progressPct;
+            return (
+              <div
+                key={i}
+                className={`flex-1 rounded-full transition-colors duration-200 ${
+                  filled ? 'bg-[#2563EB]' : 'bg-slate-200'
+                }`}
+                style={{ height: `${heightPct}%` }}
+              />
+            );
+          })}
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex items-center gap-3">
+            <span className="font-mono text-xs tabular-nums w-11 text-slate-600">
+              {formatSeconds(currentSec)}
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(1, Math.floor(durationSec))}
+              value={Math.floor(currentSec)}
+              disabled={!durationSec}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                if (audioRef.current) audioRef.current.currentTime = next;
+                setCurrentSec(next);
+              }}
+              aria-label="Seek audio timeline"
+              className="flex-1 accent-[#2563EB] cursor-pointer disabled:opacity-50"
+            />
+            <span className="font-mono text-xs tabular-nums w-11 text-right text-slate-600">
+              {durationSec ? formatSeconds(durationSec) : '--:--'}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => seekBy(-15)}
+                aria-label="Rewind 15 seconds"
+                className="p-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                <RotateCcw className="w-4 h-4" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                disabled={isLoadingStream}
+                onClick={togglePlay}
+                aria-label={isPlaying ? 'Pause overview' : 'Play overview'}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition-colors disabled:opacity-60"
+              >
+                {isPlaying ? (
+                  <>
+                    <Pause className="w-4 h-4" aria-hidden="true" />
+                    <span>Pause</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4" aria-hidden="true" />
+                    <span>{isLoadingStream ? 'Loading...' : currentSec > 0 ? 'Resume' : 'Play'}</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => seekBy(15)}
+                aria-label="Forward 15 seconds"
+                className="p-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                <RotateCw className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Playback speed"
+              className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5"
+            >
+              {PLAYBACK_SPEEDS.map((rate) => {
+                const active = speed === rate;
+                return (
+                  <button
+                    key={rate}
+                    type="button"
+                    onClick={() => setSpeed(rate)}
+                    aria-pressed={active}
+                    aria-label={`Set playback speed to ${rate}x`}
+                    className={`px-2 py-1 rounded-md font-mono text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#2563EB] text-white'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                  >
+                    {rate}x
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="px-6 py-3.5 border-t border-slate-200 bg-white text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+        <span>Streaming directly from Google Drive with adjustable playback speed (1x–2x).</span>
+        {artifact.drivePreviewUrl && (
+          <button
+            type="button"
+            onClick={() => setUseIframeFallback(true)}
+            className="text-[#2563EB] hover:underline font-medium"
+          >
+            Switch to Drive player
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function ProtectedViewerWindow({
   windowInstance,
+  subjectChapters,
   isFocused,
   standaloneMode = false,
   onFocus,
@@ -470,6 +811,7 @@ export function ProtectedViewerWindow({
   onMinimize,
   onClose,
   onSelectArtifactInWindow,
+  onSelectChapterInWindow,
   onOpenArtifactInNewWindow,
   hubReturnUrl,
 }: ProtectedViewerWindowProps) {
@@ -646,7 +988,25 @@ export function ProtectedViewerWindow({
   };
 
   const siblingFiles = chapter.allArtifacts;
+  const hasCompanionRail = siblingFiles.length > 1 || subjectChapters.length > 1;
   const isMediaCategory = artifact.category === 'audio' || artifact.category === 'video';
+
+  const handleReturnToHub = () => {
+    try {
+      if (window.opener && !window.opener.closed) {
+        window.opener.focus();
+      }
+    } catch {
+      // Ignore cross-window focus restriction
+    }
+    window.close();
+    // Fallback only when the standalone tab was opened directly without a parent Hub tab
+    window.setTimeout(() => {
+      if (!window.closed && hubReturnUrl) {
+        window.location.assign(hubReturnUrl);
+      }
+    }, 200);
+  };
 
   return (
     <div
@@ -749,12 +1109,12 @@ export function ProtectedViewerWindow({
             </div>
           )}
 
-          {siblingFiles.length > 1 && (
+          {hasCompanionRail && (
             <button
               type="button"
               onClick={() => setRailOpen((o) => !o)}
               aria-label={railOpen ? 'Hide chapter files sidebar' : 'Show chapter files sidebar'}
-              title="Chapter companion files"
+              title="Chapter & companion files"
               className={`p-1.5 rounded-lg border transition-colors ${
                 railOpen
                   ? 'border-blue-200 bg-[#EFF6FF] text-[#2563EB]'
@@ -769,9 +1129,12 @@ export function ProtectedViewerWindow({
             <a
               href={standaloneUrl}
               target="_blank"
-              rel="noopener noreferrer"
+              onClick={() => {
+                // Close this floating window in the main Hub tab right after opening the dedicated tab
+                window.setTimeout(() => onClose(), 60);
+              }}
               aria-label={`Open ${artifact.title} in new tab`}
-              title="Open view-only reader in a new tab"
+              title="Move to a dedicated view-only browser tab"
               className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:text-[#2563EB] hover:border-blue-200 hover:bg-[#EFF6FF]/60 transition-colors whitespace-nowrap"
             >
               <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -810,13 +1173,16 @@ export function ProtectedViewerWindow({
           )}
 
           {standaloneMode ? (
-            <a
-              href={hubReturnUrl || './'}
+            <button
+              type="button"
+              onClick={handleReturnToHub}
+              aria-label="Back to Hub"
+              title="Close this tab and return to the original Hub tab"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#2563EB] hover:bg-[#1D4ED8] rounded-lg transition-colors whitespace-nowrap"
             >
               <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Hub</span>
-            </a>
+              <span>Back to Hub</span>
+            </button>
           ) : (
             <button
               type="button"
@@ -846,7 +1212,9 @@ export function ProtectedViewerWindow({
         {isInteracting && <div aria-hidden="true" className="absolute inset-0 z-30 bg-transparent" />}
 
         <div className="flex-1 min-h-0 overflow-auto relative bg-slate-100 p-3 sm:p-5">
-          {artifact.drivePreviewUrl ? (
+          {artifact.drivePreviewUrl && artifact.category === 'audio' ? (
+            <LiveDriveAudioPlayer artifact={artifact} isInteracting={isInteracting} />
+          ) : artifact.drivePreviewUrl ? (
             <div className="relative w-full h-full min-h-[360px] bg-white rounded-xl overflow-hidden border border-slate-200">
               <iframe
                 title={artifact.title}
@@ -948,21 +1316,50 @@ export function ProtectedViewerWindow({
           )}
         </div>
 
-        {/* Companion Chapter Files Rail */}
-        {siblingFiles.length > 1 && railOpen && (
+        {/* Companion Chapter Files Rail (with inline Chapter Switcher) */}
+        {hasCompanionRail && railOpen && (
           <aside
             aria-label="Related files in this chapter"
-            className="w-full lg:w-64 border-t lg:border-t-0 lg:border-l border-slate-200 bg-white p-3.5 overflow-y-auto shrink-0 space-y-2.5 max-h-52 lg:max-h-none"
+            className="w-full lg:w-68 border-t lg:border-t-0 lg:border-l border-slate-200 bg-white p-3.5 overflow-y-auto shrink-0 space-y-3 max-h-56 lg:max-h-none"
           >
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                In This Chapter
-              </p>
-              <p className="text-xs font-semibold text-slate-900 mt-0.5 truncate">
-                {chapter.title}
-              </p>
-            </div>
             <div className="space-y-1.5">
+              <label
+                htmlFor={`viewer-chapter-select-${windowInstance.windowId}`}
+                className="block text-[11px] font-bold uppercase tracking-wider text-slate-400"
+              >
+                Chapter
+              </label>
+              {subjectChapters.length > 1 ? (
+                <select
+                  id={`viewer-chapter-select-${windowInstance.windowId}`}
+                  aria-label="Switch chapter in viewer"
+                  value={chapter.chapterKey}
+                  onChange={(e) => {
+                    const nextCh = subjectChapters.find((c) => c.chapterKey === e.target.value);
+                    if (nextCh && nextCh.allArtifacts.length > 0) {
+                      onSelectChapterInWindow(nextCh);
+                    }
+                  }}
+                  className="w-full text-xs font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 focus:outline-none focus:bg-white focus:border-[#2563EB]"
+                >
+                  {!subjectChapters.some((c) => c.chapterKey === chapter.chapterKey) && (
+                    <option value={chapter.chapterKey}>{chapter.title}</option>
+                  )}
+                  {subjectChapters.map((ch) => (
+                    <option key={ch.chapterKey} value={ch.chapterKey}>
+                      {formatChapterOptionLabel(ch)}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="text-xs font-semibold text-slate-900 truncate">{chapter.title}</p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                In This Chapter ({siblingFiles.length})
+              </p>
               {siblingFiles.map((sib) => {
                 const isCurrent = sib.id === artifact.id;
                 return (

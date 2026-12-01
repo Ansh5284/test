@@ -1,0 +1,242 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0 / Phase 4: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // GLOBAL PRIMITIVES
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'anshj0762@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // =========================================================================
+    // VALIDATION BLUEPRINTS (Anti-Update-Gap — called on create AND update)
+    // =========================================================================
+    function isValidDoubt(data) {
+      return data.keys().hasAll([
+          'subjectId',
+          'chapterTitle',
+          'standardTag',
+          'title',
+          'body',
+          'authorId',
+          'authorName',
+          'status',
+          'replyCount',
+          'lastReplyId',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'subjectId',
+          'chapterTitle',
+          'standardTag',
+          'title',
+          'body',
+          'authorId',
+          'authorName',
+          'status',
+          'replyCount',
+          'lastReplyId',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.subjectId in ['fr', 'afm', 'audit', 'dt', 'idt']
+        && data.chapterTitle is string && data.chapterTitle.size() >= 2 && data.chapterTitle.size() <= 140
+        && data.standardTag is string && data.standardTag.size() <= 40
+        && data.title is string && data.title.size() >= 8 && data.title.size() <= 160
+        && data.body is string && data.body.size() >= 15 && data.body.size() <= 4000
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.status in ['open', 'resolved']
+        && data.replyCount is int && data.replyCount >= 0 && data.replyCount <= 10000
+        && data.lastReplyId is string && data.lastReplyId.size() <= 128
+        && data.visibility == 'public'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReply(data, parentDoubtId) {
+      return data.keys().hasAll([
+          'doubtId',
+          'body',
+          'authorId',
+          'authorName',
+          'isVerifiedAnswer',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'doubtId',
+          'body',
+          'authorId',
+          'authorName',
+          'isVerifiedAnswer',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.doubtId == parentDoubtId
+        && data.body is string && data.body.size() >= 5 && data.body.size() <= 3000
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.isVerifiedAnswer is bool
+        && data.visibility == 'public'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // ADMIN ALLOWLIST COLLECTION (Read-self only, zero client writes)
+    // =========================================================================
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list, create, update, delete: if false;
+    }
+
+    // =========================================================================
+    // PUBLIC CA FINAL DOUBTS COLLECTION
+    // =========================================================================
+    match /doubts/{doubtId} {
+      allow get: if isValidId(doubtId) && existing().visibility == 'public';
+      allow list: if resource.data.visibility == 'public';
+
+      allow create: if isVerifiedUser()
+        && isValidId(doubtId)
+        && isValidDoubt(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().replyCount == 0
+        && incoming().lastReplyId == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(doubtId)
+        && isValidDoubt(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().visibility == existing().visibility
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1 (Admin): moderation, reopening resolved doubts, or adjusting replyCount
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'chapterTitle', 'standardTag', 'status', 'replyCount', 'updatedAt'])
+          )
+          ||
+          // Tier 1 (Author Edit Content): only while doubt is still open
+          (
+            existing().authorId == request.auth.uid
+            && existing().status == 'open'
+            && incoming().status == 'open'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'chapterTitle', 'standardTag', 'updatedAt'])
+          )
+          ||
+          // Tier 1 (Author Mark Resolved): terminal transition from open -> resolved
+          (
+            existing().authorId == request.auth.uid
+            && existing().status == 'open'
+            && incoming().status == 'resolved'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          ||
+          // Tier 2 (Community Atomic Reply Counter Sync): mathematically bound to a brand-new reply created in the same batch
+          (
+            existing().status == 'open'
+            && incoming().status == 'open'
+            && incoming().replyCount == existing().replyCount + 1
+            && isValidId(incoming().lastReplyId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['replyCount', 'lastReplyId', 'updatedAt'])
+            && !exists(/databases/$(database)/documents/doubts/$(doubtId)/replies/$(incoming().lastReplyId))
+            && existsAfter(/databases/$(database)/documents/doubts/$(doubtId)/replies/$(incoming().lastReplyId))
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(doubtId)
+        && (existing().authorId == request.auth.uid || isAdmin());
+
+      // =======================================================================
+      // NESTED REPLIES SUBCOLLECTION (Master Gate on parent doubt)
+      // =======================================================================
+      match /replies/{replyId} {
+        allow get: if isValidId(doubtId) && isValidId(replyId) && existing().visibility == 'public';
+        allow list: if resource.data.visibility == 'public';
+
+        allow create: if isVerifiedUser()
+          && isValidId(doubtId)
+          && isValidId(replyId)
+          && isValidReply(incoming(), doubtId)
+          && incoming().authorId == request.auth.uid
+          && (incoming().isVerifiedAnswer == false || isAdmin())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/doubts/$(doubtId))
+          && (
+            get(/databases/$(database)/documents/doubts/$(doubtId)).data.status == 'open'
+            || isAdmin()
+          );
+
+        allow update: if isVerifiedUser()
+          && isValidId(doubtId)
+          && isValidId(replyId)
+          && isValidReply(incoming(), doubtId)
+          && incoming().doubtId == existing().doubtId
+          && incoming().authorId == existing().authorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().visibility == existing().visibility
+          && incoming().updatedAt == request.time
+          && (
+            // Author edits reply body only (cannot self-verify)
+            (
+              existing().authorId == request.auth.uid
+              && incoming().isVerifiedAnswer == existing().isVerifiedAnswer
+              && incoming().diff(existing()).affectedKeys().hasOnly(['body', 'updatedAt'])
+            )
+            ||
+            // Admin verifies or moderates answer
+            (
+              isAdmin()
+              && incoming().diff(existing()).affectedKeys().hasOnly(['isVerifiedAnswer', 'body', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(doubtId)
+          && isValidId(replyId)
+          && (existing().authorId == request.auth.uid || isAdmin());
+      }
+    }
+  }
+}

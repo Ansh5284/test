@@ -107,7 +107,9 @@ export function PreLandingView({ onContinue, onGoToFeedback }: PreLandingViewPro
                 <Headphones className="w-4 h-4 text-[#2563EB] mt-0.5 shrink-0" aria-hidden="true" />
                 <span>
                   <strong className="text-slate-900">Chapter Audio Overviews:</strong> Concise audio
-                  overviews for chapters will also be made available later for revision on the go.
+                  overviews for chapters will also be made available later for revision on the go. 
+                  Audio overviews are now being implemented gradually starting Financial Reporting. Search 
+                  Audio Overviews to see what chapters are now covered in audio revisions.
                 </span>
               </li>
             </ul>

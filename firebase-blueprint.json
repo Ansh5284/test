@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "Doubt": {
+      "title": "Doubt",
+      "description": "A CA Final student doubt thread tagged by subject and chapter.",
+      "type": "object",
+      "properties": {
+        "subjectId": {
+          "type": "string",
+          "enum": ["fr", "afm", "audit", "dt", "idt"],
+          "description": "Subject identifier matching the 5 CA Final papers."
+        },
+        "chapterTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Chapter or section title related to the doubt."
+        },
+        "standardTag": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Optional standard or section reference (e.g., Ind AS 115, SA 315)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 160,
+          "description": "Short summary question title."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 15,
+          "maxLength": 4000,
+          "description": "Detailed doubt description."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the doubt author."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Public display name of the author (no email/PII)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"],
+          "description": "Thread status; resolved is terminal for non-admin users."
+        },
+        "replyCount": {
+          "type": "number",
+          "description": "Total number of replies on this doubt."
+        },
+        "lastReplyId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "Document ID of the most recent reply for atomic batch verification."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Explicit public forum visibility flag enforced by list rules."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the doubt was posted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "subjectId",
+        "chapterTitle",
+        "standardTag",
+        "title",
+        "body",
+        "authorId",
+        "authorName",
+        "status",
+        "replyCount",
+        "lastReplyId",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DoubtReply": {
+      "title": "DoubtReply",
+      "description": "A community reply or verified answer to a specific CA Final doubt.",
+      "type": "object",
+      "properties": {
+        "doubtId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent doubt document ID."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 3000,
+          "description": "Explanation or answer text."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the reply author."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Public display name of the reply author (no email/PII)."
+        },
+        "isVerifiedAnswer": {
+          "type": "boolean",
+          "description": "Admin-only flag marking an answer as verified."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Explicit public forum visibility flag enforced by list rules."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the reply was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the reply was last updated."
+        }
+      },
+      "required": [
+        "doubtId",
+        "body",
+        "authorId",
+        "authorName",
+        "isVerifiedAnswer",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Optional admin membership lookup document keyed by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Admin role marker."
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/doubts/{doubtId}": {
+      "schema": { "$ref": "#/entities/Doubt" },
+      "description": "Public CA Final student doubt threads."
+    },
+    "/doubts/{doubtId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/DoubtReply" },
+      "description": "Community answers and explanations nested under each doubt."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-restricted admin UID allowlist."
+    }
+  }
+}

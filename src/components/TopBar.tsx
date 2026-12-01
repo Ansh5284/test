@@ -1,7 +1,7 @@
 import { useState, type RefObject } from 'react';
 import { GraduationCap, Menu, Search, X } from 'lucide-react';
 
-export type AppSection = 'library' | 'quiz' | 'descriptive' | 'feedback';
+export type AppSection = 'library' | 'doubts' | 'quiz' | 'descriptive' | 'feedback';
 
 interface TopBarProps {
   activeSection: AppSection;
@@ -14,6 +14,7 @@ interface TopBarProps {
 
 const NAV_ITEMS: Array<{ id: AppSection; label: string }> = [
   { id: 'library', label: 'Library' },
+  { id: 'doubts', label: 'Doubts' },
   { id: 'quiz', label: 'Pop Quiz' },
   { id: 'descriptive', label: 'Descriptive' },
   { id: 'feedback', label: 'Feedback' },

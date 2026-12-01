@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import { DescriptiveLabView } from './components/DescriptiveLabView';
+import { DoubtCommunityView } from './components/DoubtCommunityView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { FeedbackView } from './components/FeedbackView';
 import { LibraryView } from './components/LibraryView';
 import { PopQuizView } from './components/PopQuizView';
@@ -7,6 +10,7 @@ import { PreLandingView } from './components/PreLandingView';
 import { ProtectedViewerWindow } from './components/ProtectedViewerWindow';
 import { TopBar, type AppSection } from './components/TopBar';
 import { WindowDock } from './components/WindowDock';
+import { auth, signInCommunityWithGoogle, signOutCommunity } from './firebase';
 import {
   DRIVE_CONFIG,
   SUBJECT_MAP,
@@ -27,6 +31,7 @@ import type {
 import { buildDrivePreviewUrl } from './utils/driveNormalizer';
 import {
   bringWindowToFront,
+  buildStandaloneViewerUrl,
   openOrFocusWindow,
   parseStandaloneViewerParams,
   tileOpenWindows,
@@ -70,6 +75,8 @@ export default function App() {
   const [isSyncingDrive, setIsSyncingDrive] = useState(false);
   const [driveError, setDriveError] = useState<string | null>(null);
   const [connectedUserEmail, setConnectedUserEmail] = useState<string | null>(null);
+  const [communityUser, setCommunityUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -129,6 +136,15 @@ export default function App() {
 
     return () => unsubscribe();
   }, [syncFromDrive]);
+
+  // Track basic Firebase Auth user state for Doubt Community (no Drive scopes required)
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setCommunityUser(user);
+      setAuthReady(true);
+    });
+    return () => unsubscribe();
+  }, []);
 
   // Global "/" shortcut to focus the header search bar
   useEffect(() => {
@@ -235,6 +251,21 @@ export default function App() {
     (windowId: string, nextArtifact: RevisionArtifact) => {
       setOpenWindows((prev) =>
         prev.map((w) => (w.windowId === windowId ? { ...w, artifact: nextArtifact } : w)),
+      );
+    },
+    [],
+  );
+
+  const handleSelectChapterInWindow = useCallback(
+    (windowId: string, nextChapter: ChapterGroup) => {
+      const firstArtifact = nextChapter.allArtifacts[0];
+      if (!firstArtifact) return;
+      setOpenWindows((prev) =>
+        prev.map((w) =>
+          w.windowId === windowId
+            ? { ...w, chapter: nextChapter, artifact: firstArtifact }
+            : w,
+        ),
       );
     },
     [],
@@ -352,16 +383,36 @@ export default function App() {
         ? `${window.location.origin}${window.location.pathname}?autostart=1`
         : './?autostart=1';
 
+    const standaloneSubjectChapters =
+      archives.find((a) => a.meta.id === standaloneResolved.artifact.subjectId)?.chapters || [
+        standaloneResolved.chapter,
+      ];
+
+    const syncStandaloneUrl = (nextArtifact: RevisionArtifact, nextChapter: ChapterGroup) => {
+      setStandaloneOverrideId(nextArtifact.id);
+      try {
+        const nextUrl = buildStandaloneViewerUrl(nextArtifact, nextChapter);
+        window.history.replaceState(null, '', nextUrl);
+      } catch {
+        // Ignore history errors
+      }
+    };
+
     return (
       <ProtectedViewerWindow
         windowInstance={standaloneWindow}
+        subjectChapters={standaloneSubjectChapters}
         isFocused={true}
         standaloneMode={true}
         onFocus={() => {}}
         onMoveResize={() => {}}
         onToggleMaximize={() => {}}
         onClose={() => {}}
-        onSelectArtifactInWindow={(next) => setStandaloneOverrideId(next.id)}
+        onSelectArtifactInWindow={(next) => syncStandaloneUrl(next, standaloneResolved.chapter)}
+        onSelectChapterInWindow={(nextChapter) => {
+          const first = nextChapter.allArtifacts[0];
+          if (first) syncStandaloneUrl(first, nextChapter);
+        }}
         hubReturnUrl={hubReturnUrl}
       />
     );
@@ -388,29 +439,46 @@ export default function App() {
       />
 
       <main className="flex-1">
-        {activeSection === 'library' && (
-          <LibraryView
-            archives={archives}
-            selectedSubjectId={selectedSubjectId}
-            onSelectSubject={setSelectedSubjectId}
-            searchQuery={searchQuery}
-            onSearchQueryChange={setSearchQuery}
-            onOpenArtifact={handleOpenArtifact}
-            openArtifactIds={openArtifactIds}
-            isSyncingDrive={isSyncingDrive}
-            driveError={driveError}
-            connectedUserEmail={connectedUserEmail}
-            onSignInGoogle={handleSignInGoogle}
-            onSignOutGoogle={handleSignOutGoogle}
-            onRefreshDrive={handleRefreshDrive}
-          />
-        )}
+        <ErrorBoundary>
+          {activeSection === 'library' && (
+            <LibraryView
+              archives={archives}
+              selectedSubjectId={selectedSubjectId}
+              onSelectSubject={setSelectedSubjectId}
+              searchQuery={searchQuery}
+              onSearchQueryChange={setSearchQuery}
+              onOpenArtifact={handleOpenArtifact}
+              openArtifactIds={openArtifactIds}
+              isSyncingDrive={isSyncingDrive}
+              driveError={driveError}
+              connectedUserEmail={connectedUserEmail}
+              onSignInGoogle={handleSignInGoogle}
+              onSignOutGoogle={handleSignOutGoogle}
+              onRefreshDrive={handleRefreshDrive}
+            />
+          )}
 
-        {activeSection === 'quiz' && <PopQuizView quizzes={quizzes} />}
+          {activeSection === 'doubts' && (
+            <DoubtCommunityView
+              archives={archives}
+              defaultSubjectId={selectedSubjectId}
+              communityUser={communityUser}
+              authReady={authReady}
+              onSignInCommunity={async () => {
+                await signInCommunityWithGoogle();
+              }}
+              onSignOutCommunity={async () => {
+                await signOutCommunity();
+              }}
+            />
+          )}
 
-        {activeSection === 'descriptive' && <DescriptiveLabView />}
+          {activeSection === 'quiz' && <PopQuizView quizzes={quizzes} />}
 
-        {activeSection === 'feedback' && <FeedbackView />}
+          {activeSection === 'descriptive' && <DescriptiveLabView />}
+
+          {activeSection === 'feedback' && <FeedbackView />}
+        </ErrorBoundary>
       </main>
 
       <footer className="border-t border-slate-200 bg-white mt-12">
@@ -430,6 +498,13 @@ export default function App() {
               className="hover:text-slate-900 transition-colors"
             >
               Library
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavigateSection('doubts')}
+              className="hover:text-slate-900 transition-colors"
+            >
+              Doubts
             </button>
             <button
               type="button"
@@ -469,20 +544,28 @@ export default function App() {
       {/* Floating Draggable & Resizable Multi-Window Document Viewers */}
       {openWindows
         .filter((win) => !win.isMinimized)
-        .map((win) => (
-          <ProtectedViewerWindow
-            key={win.windowId}
-            windowInstance={win}
-            isFocused={win.windowId === focusedWindowId}
-            onFocus={() => handleFocusWindow(win.windowId)}
-            onMoveResize={(rect) => handleMoveResizeWindow(win.windowId, rect)}
-            onToggleMaximize={() => handleToggleMaximizeWindow(win.windowId)}
-            onMinimize={() => handleMinimizeWindow(win.windowId)}
-            onClose={() => handleCloseWindow(win.windowId)}
-            onSelectArtifactInWindow={(next) => handleSelectArtifactInWindow(win.windowId, next)}
-            onOpenArtifactInNewWindow={(next) => handleOpenArtifact(next, win.chapter)}
-          />
-        ))}
+        .map((win) => {
+          const windowSubjectChapters =
+            archives.find((a) => a.meta.id === win.artifact.subjectId)?.chapters || [win.chapter];
+          return (
+            <ProtectedViewerWindow
+              key={win.windowId}
+              windowInstance={win}
+              subjectChapters={windowSubjectChapters}
+              isFocused={win.windowId === focusedWindowId}
+              onFocus={() => handleFocusWindow(win.windowId)}
+              onMoveResize={(rect) => handleMoveResizeWindow(win.windowId, rect)}
+              onToggleMaximize={() => handleToggleMaximizeWindow(win.windowId)}
+              onMinimize={() => handleMinimizeWindow(win.windowId)}
+              onClose={() => handleCloseWindow(win.windowId)}
+              onSelectArtifactInWindow={(next) => handleSelectArtifactInWindow(win.windowId, next)}
+              onSelectChapterInWindow={(nextChapter) =>
+                handleSelectChapterInWindow(win.windowId, nextChapter)
+              }
+              onOpenArtifactInNewWindow={(next) => handleOpenArtifact(next, win.chapter)}
+            />
+          );
+        })}
 
       {/* Bottom Taskbar Dock for Switching, Restoring, and Tiling Open Windows */}
       <WindowDock
